@@ -23,7 +23,7 @@ codex plugin add hack-kit@borah-skills
 python3 ~/.codex/plugins/cache/borah-skills/hack-kit/*/scripts/install_codex_agents.py
 ```
 
-The last line installs the three orchestrate subagents as Codex custom agents (`$CODEX_HOME/agents/hack_kit_*.toml`, default `~/.codex/agents/`), because Codex plugins cannot ship agents. No version is pinned, so Codex caches the plugin in one folder; if the glob ever matches more than one, the script refuses the extra arguments. Start Codex after installing the agents.
+The last line installs the three opus-workflow fallback subagents as Codex custom agents (`$CODEX_HOME/agents/hack_kit_*.toml`, default `~/.codex/agents/`), because Codex plugins cannot ship agents. No version is pinned, so Codex caches the plugin in one folder; if the glob ever matches more than one, the script refuses the extra arguments. Start Codex after installing the agents.
 
 Update to the latest commit:
 
@@ -41,7 +41,7 @@ codex plugin remove hack-kit@borah-skills
 codex plugin marketplace remove borah-skills
 ```
 
-Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex what to use instead. `orchestrate` has a Codex section for subagents and herdr sessions. Claude-only features (ghost mode's `.claude/settings.json` attribution, `submit-pack` trace collection from Claude Code) do nothing in Codex.
+Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex what to use instead. `opus-workflow` has a Codex section for herdr workers and subagents. Claude-only features (ghost mode's `.claude/settings.json` attribution, `submit-pack` trace collection from Claude Code) do nothing in Codex.
 
 ## Skills
 
@@ -52,11 +52,12 @@ Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex wha
 | `research` | Run dated, sourced research. Tests which tools work, falls back when one fails, saves a note. |
 | `project-log` | Record decisions, findings, changes and rejected approaches in `docs/journal/`. |
 | `session-handoff` | Write a timestamped handoff for the next session or for one subagent. |
-| `orchestrate` | Split work into packets with disjoint file ownership, in a worktree per packet or one shared tree. Up to 5 subagents, reports in files, ownership gate. |
+| `opus-workflow` | Opus orchestrates Sonnet workers in herdr panes, one git worktree per packet, ownership gate, read-only reviewer. Falls back to in-process subagents. |
 | `spec-interview` | Turn an idea into a testable spec, or stress-test a plan. |
 | `contract-check` | Number the organizer's rules as MUST and SHOULD items, flag conflicts, recheck before submitting. |
 | `eval-harness` | Seeded dev and holdout split, plus a guard against reading gold labels in production code. |
 | `submit-pack` | Deadline readout, clean-clone check, archive, trace collection from every worktree folder, bundle scan. |
+| `build-fast` | Ship a working base product against a clock: done and non-goals, agent-minute estimates, walking skeleton, checkpoints, then iterate and polish. |
 | `demo-pitch` | Prepare the demo, pitch and submission, including a UI polish pass for the demo path. |
 
 ### Ghost mode
@@ -70,7 +71,7 @@ Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex wha
 .codex-plugin/     Codex plugin manifest (kept in sync by lint)
 .agents/plugins/   Codex marketplace manifest
 skills/<name>/     one SKILL.md per skill, with optional references/ and scripts/
-agents/            packet-worker, packet-worker-shared and reviewer, used by orchestrate
+agents/            packet-worker, packet-worker-shared and reviewer, used by the opus-workflow in-process fallback
 scripts/lint.py    skill, prose and manifest linter, run in CI on every push
 scripts/install_codex_agents.py  turns agents/*.md into Codex custom agents
 docs/design.md     how the skills are structured and why

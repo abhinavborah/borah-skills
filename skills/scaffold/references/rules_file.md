@@ -41,7 +41,8 @@ hack-kit deadline: <ISO-8601 with offset, or remove this line>
 | Adding or editing anything under `docs/` | `hack-kit:okf-docs` |
 | Recording a decision, finding, change or rejected approach | `hack-kit:project-log` |
 | Stopping, or handing work to another agent | `hack-kit:session-handoff` |
-| Work splits into independent parts | `hack-kit:orchestrate` |
+| Work splits into independent parts | `hack-kit:opus-workflow` |
+| Building a working base product under a timebox | `hack-kit:build-fast` |
 | Preparing the demo or pitch | `hack-kit:demo-pitch` |
 | Organizer rules to extract and recheck | `hack-kit:contract-check` |
 | Labeled data and a score to report | `hack-kit:eval-harness` |
