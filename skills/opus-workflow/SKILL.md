@@ -1,0 +1,152 @@
+---
+name: opus-workflow
+description: opus-workflow runs parallel work with the main session (Opus) as orchestrator and Sonnet workers in herdr split panes, one git worktree per packet with disjoint file ownership, a plan the user approves, an ownership gate and a read-only reviewer. Falls back to in-process subagents without herdr. Use when a task has two or more parts that can run in parallel and touch different files. Not for sequential work or a single change (do it directly).
+---
+
+# Opus workflow
+
+`${CLAUDE_SKILL_DIR}` is this skill's folder. In Codex and other hosts, use the folder that holds this SKILL.md instead.
+
+Parallel workers cost coordination: contracts, briefs, a merge gate, and your own context. Use them only when the parts are independent. Otherwise do the work directly.
+
+You are the orchestrator. You plan, dispatch, gate and merge. Workers write the code.
+
+Paths below that start with `docs/` are under the docs home. See the `okf-docs` skill.
+
+## Dispatch paths
+
+| Path | Use when | Workers |
+|---|---|---|
+| herdr (primary) | the herdr preflight passes | `claude` processes in split panes, model `sonnet` |
+| in-process (fallback) | herdr is unavailable or teams are off | subagents, see [references/inprocess.md](references/inprocess.md) |
+
+If you fall back, tell the user first and say why.
+
+Fixed rules on both paths:
+
+- Workers are leaves: no subagents, no teammates.
+- At most 5 workers at once. More packets run in waves.
+- Code writers on the herdr path get one plain `git worktree` per packet, `<repo>.<packet>` on branch `<packet>`. Not worktrunk. You merge them one at a time.
+- Push, publish and merge to the main branch stay with the user.
+
+If `~/.claude/swarm.md` exists, read it first and obey its limits and approval gates. This skill changes two of its mechanics: status files replace `SendMessage` delivery (it does not reach herdr panes), and plain `git worktree` plus `git merge` replace `wt-switch-create`, `wt merge` and `wt remove`.
+
+## 1. Gate
+
+Proceed only if all hold:
+
+- Two or more packets that can start without each other's output.
+- Each packet has its own write set, with no file shared. Tests count: each packet owns the tests for its files, and shared helpers get one owner.
+- The interface between packets can be written down before work starts.
+
+If not, say so and work sequentially.
+
+## 2. Plan
+
+Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides the boundary contract, the ownership table, shared files, checks, dispatch path and release boundary.
+
+The ownership table is also a fenced `json ownership` block. It is the ledger the gate reads, and the only source of ownership. A scope change goes through you: edit the ledger before the worker continues. Never widen a worker's scope by message.
+
+## 3. Approve
+
+Show the plan: packet count, path, worker model. Ask the user to approve it with AskUserQuestion (in Codex, or without that tool, ask in chat and wait). Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
+
+Then commit the skeleton: the contract files and the empty module layout every packet builds on. Commit it before any worktree exists, and keep its commit id as the base for the gate.
+
+## 4. Preflight
+
+Find your own pane, then check:
+
+```shell
+herdr pane list --workspace "$HERDR_WORKSPACE_ID"
+python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" --root . --herdr --own-pane <pane-id>
+```
+
+Your pane is the one with this session's title and status `working`. Never use `--current`, and do not trust `$HERDR_PANE_ID`: in background sessions it can point at another session's pane. If two panes match, ask the user.
+
+Exit 3 means herdr dispatch is not possible: take the fallback. Exit 1 means fix the finding first.
+
+## 5. Dispatch
+
+Read [references/herdr.md](references/herdr.md) before the first spawn.
+
+1. Make the run dir `<repo>.swarm/run_<timestamp>/` next to the repo, outside git. It is the ledger: briefs, status files, `state.json`, your findings. Note the plan path and base commit in `findings.md` there.
+2. Write `briefs/<packet>.md` per worker from [references/brief.md](references/brief.md).
+3. Spawn. The script makes each worktree, splits a pane, starts the worker, retries a busy pane and sends the first prompt, one worker at a time:
+
+```shell
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --packet <name> <name>
+```
+
+Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers.
+
+## 6. Wait
+
+Start the watcher as a background command and do not poll by hand:
+
+```shell
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir>
+```
+
+| Exit | Meaning | Do |
+|---|---|---|
+| 0 | all `STATUS: DONE` | collect |
+| 10 | a worker wrote `STALLED:` | read its status file, ask the user: stop, retry or reassign |
+| 11 | a worker is `blocked` | read its visible screen, ask the user before answering a permission or trust dialog |
+| 12 | a worker is gone | respawn it with the same name; the worktree and old report are kept |
+| 13 | timeout | check each worker, then watch again |
+| 14 | idle without done | nudge once; if it happens again, treat as stalled |
+
+## 7. Collect and gate
+
+Read each `status/<packet>.md`. Write what you take from it into `findings.md` before you act on it.
+
+A report is a claim. Gate every writer, then run each packet's declared checks yourself:
+
+```shell
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_ownership.py" --plan <plan-file> --base <base-commit> --packet <name>=<name> --worktree <name>=<repo>.<name>
+```
+
+Repeat `--packet` and `--worktree` for every writer in one call, so overlaps are caught. It fails when a packet wrote outside its files (a rename counts), when two packets touched one file, when a packet has no commits, or when its worktree is dirty.
+
+## 8. Merge
+
+Merge one packet at a time with `git merge --no-ff <packet>`, then re-run the checks before the next one. Do not push.
+
+On a conflict, never take one side across a file. Compare both changes with the contract and tests. If the conflict is large or the packets made incompatible assumptions, run `git merge --abort` and bring the decision to the user.
+
+| Failure | Do |
+|---|---|
+| Missing context | Fix the brief, then respawn |
+| Wrong architecture | Return to the plan, do not patch around it |
+| Repeated test failure | Escalate after two retries, with commands and logs |
+| Wrote outside ownership | Keep in-scope changes only, tighten the brief |
+| Stalled or lost | Respawn from the brief, the old report and the branch |
+
+## 9. Review
+
+After the merges, run one more worker as reviewer, read-only. Write `briefs/review.md` with the base commit, the plan path and the reviewer section of the brief template, then:
+
+```shell
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model opus
+```
+
+Watch it the same way. Its tool limits block edits but not shell writes, so check `git status` when it finishes. Verify each finding before you fix it.
+
+## 10. Teardown and close
+
+```shell
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" teardown --run <run-dir>
+```
+
+It sends `/exit`, confirms the agent is gone, and closes only panes this run created. Resolve everything it reports as left over. Then remove merged worktrees with `git worktree remove <repo>.<packet>` and `git branch -d <packet>`. Keep an unmerged one and tell the user.
+
+Record key decisions and failure causes with the `project-log` skill if the user agreed to a journal. Workers never write the journal. Write a session handoff with the `session-handoff` skill, and report what merged, what failed and what is left.
+
+## Resume after a crash or limit
+
+Follow the resume section of [references/herdr.md](references/herdr.md). Never respawn finished work.
+
+## Codex
+
+Keep the gate, plan, approval, ledger, preflight, gate scripts and close. Ask for approval in chat. Inside herdr, Codex can be the orchestrator and start Codex workers with `--kind codex`: see the Codex section of [references/herdr.md](references/herdr.md). Without herdr, use the Codex part of [references/inprocess.md](references/inprocess.md).
