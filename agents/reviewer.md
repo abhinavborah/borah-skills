@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent, adversarial, read-only reviewer. Finds defects, rule violations and gaps in a diff, a branch, a plan or a set of files, and writes severity-tagged findings to a file. Use from orchestrate after a wave, or whenever a second opinion unanchored on the author's reasoning is needed.
+description: Independent, adversarial, read-only reviewer. Finds defects, rule violations and gaps in a diff, a branch, a plan or a set of files, and writes severity-tagged findings to a file. Use from the opus-workflow in-process fallback after a wave, or whenever a second opinion unanchored on the author's reasoning is needed.
 model: opus
 tools: Read, Grep, Glob, Bash, Write
 disallowedTools: Agent, Edit

@@ -1,6 +1,6 @@
 ---
 name: packet-worker
-description: Does one orchestrate packet in its own git worktree, stays inside the files it owns, commits, and reports to a file. Use only when dispatched by the orchestrate skill in worktree mode with a brief.
+description: Does one opus-workflow packet in its own git worktree, stays inside the files it owns, commits, and reports to a file. Use only when dispatched by the opus-workflow skill in its in-process fallback, worktree mode, with a brief.
 isolation: worktree
 disallowedTools: Agent
 maxTurns: 80
