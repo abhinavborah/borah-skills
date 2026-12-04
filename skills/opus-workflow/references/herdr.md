@@ -25,7 +25,7 @@ Claude workers run with the chosen model, permission mode `auto`, the run dir ad
 
 ## Teardown rules
 
-`teardown` closes a pane only when `state.json` says this run created it, no other agent occupies it, and its directory still matches. It never closes your pane. A worker that is still working or blocked is kept unless you pass `--force`, and `--force` needs the user's yes.
+`teardown` closes a pane only when `state.json` says this run created it, no other agent occupies it, and its directory still matches. It never closes your pane. A pane left by a respawn or a failed start is reported, and you close it by hand. Tear down finished workers before the next wave. A worker that is still working or blocked is kept unless you pass `--force`, and `--force` needs the user's yes.
 
 ## Resume
 

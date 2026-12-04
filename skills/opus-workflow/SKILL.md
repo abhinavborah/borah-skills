@@ -25,7 +25,7 @@ If you fall back, tell the user first and say why.
 Fixed rules on both paths:
 
 - Workers are leaves: no subagents, no teammates.
-- At most 5 workers at once. More packets run in waves.
+- At most 5 workers at once. More packets run in waves. A finished herdr worker still counts until you tear it down.
 - Code writers on the herdr path get one plain `git worktree` per packet, `<repo>.<packet>` on branch `<packet>`. Not worktrunk. You merge them one at a time.
 - Push, publish and merge to the main branch stay with the user.
 
@@ -125,7 +125,7 @@ On a conflict, never take one side across a file. Compare both changes with the 
 
 ## 9. Review
 
-After the merges, run one more worker as reviewer, read-only. Write `briefs/review.md` with the base commit, the plan path and the reviewer section of the brief template, then:
+After the merges, tear down the finished writers (`teardown --run <run-dir> <names>`) to free their slots. Then run one more worker as reviewer, read-only. Write `briefs/review.md` with the base commit, the plan path and the reviewer section of the brief template, then:
 
 ```shell
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model opus

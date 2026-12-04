@@ -91,8 +91,8 @@ def worktree(run, repo, name, base):
 def agent_args(kind, model, rundir, readonly):
     if kind == "codex":
         return ["--sandbox", "workspace-write", "--add-dir", str(rundir)] + (["--model", model] if model else [])
-    deny = "Agent,Workflow,Bash(herdr:*),Bash(git push:*)" + (",Edit,NotebookEdit" if readonly else "")
-    return ["--model", model or "sonnet", "--permission-mode", "auto", "--disallowedTools", deny, "--add-dir", str(rundir)]
+    deny = ["Agent", "Workflow", "Bash(herdr:*)", "Bash(git push:*)"] + (["Edit", "NotebookEdit"] if readonly else [])
+    return ["--model", model or "sonnet", "--permission-mode", "auto", "--disallowedTools", *deny, "--add-dir", str(rundir)]
 
 
 def first_prompt(rundir, name, cwd, readonly):
@@ -148,7 +148,7 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
         if name in running:
             raise Fail(f"an agent named {name} is already running")
         if sum(1 for w in state["workers"] if w in running) >= MAX_LIVE:
-            raise Fail(f"{MAX_LIVE} workers are already running; spawn the rest in the next wave")
+            raise Fail(f"{MAX_LIVE} workers are already running; tear down finished workers first")
         cwd = Path(repo).resolve() if readonly else worktree(run, repo, name, base)
         status = rundir / "status" / f"{name}.md"
         if status.exists():  # keep the partial report of an earlier attempt, but do not read it as current
@@ -252,6 +252,10 @@ def teardown(rundir, names=None, force=False, run=sh, sleep=time.sleep):
         save(rundir, state)
         print(f"{name}: closed")
     now = panes(run)
+    current = {w["pane"] for w in state["workers"].values()}
+    for pane in state["panes"]:  # left behind by a respawn or a failed start
+        if pane in now and pane not in current:
+            left.append(f"pane {pane}: created by this run, no worker uses it, close it by hand")
     missing = [p for p in state["before"] if p not in now]
     if missing:
         print(f"note: panes that existed before the run are gone: {' '.join(missing)}")
@@ -329,8 +333,8 @@ def self_test():
         assert (repo.parent / "repo.api" / ".git").exists() and state["workers"]["review"]["cwd"] == str(repo)
         starts = [c for c in fake.calls if c[1:3] == ["agent", "start"]]
         assert len(starts) == 5, "two busy retries"
-        assert starts[0][starts[0].index("--model") + 1] == "sonnet" and "Agent," in " ".join(starts[0])
-        assert "opus" in starts[-1] and ",Edit" in " ".join(starts[-1])
+        assert starts[0][starts[0].index("--model") + 1] == "sonnet" and "Agent" in starts[0] and "Edit" not in starts[0]
+        assert "opus" in starts[-1] and "Edit" in starts[-1]
         assert not any("--current" in c for c in fake.calls)
 
         names = ["api", "web", "review"]
@@ -362,6 +366,27 @@ def self_test():
         # a respawn reuses the worktree and keeps the old report aside
         spawn(rundir, "w1:p1", repo, ["api"], False, run=fake, sleep=nosleep)
         assert (rundir / "status" / "api.prev.md").exists() and not (rundir / "status" / "api.md").exists()
+
+        # the wave cap counts live agents, and teardown frees a slot
+        wave = ["w2", "w3", "w4", "w5", "w6"]
+        for n in wave:
+            (rundir / "briefs" / f"{n}.md").write_text("x\n")
+        spawn(rundir, "w1:p1", repo, wave[:4], True, run=fake, sleep=nosleep)
+        try:
+            spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+            raise AssertionError("cap")
+        except Fail:
+            pass
+        (rundir / "status" / "w2.md").write_text("STATUS: DONE\n")
+        assert teardown(rundir, ["w2"], run=fake, sleep=nosleep) == 0
+        spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+
+        # a respawn after a dead agent leaves a pane that teardown reports
+        old = load(rundir)["workers"]["w6"]["pane"]
+        del fake.agents["w6"]
+        spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+        assert teardown(rundir, force=True, run=fake, sleep=nosleep) == 1
+        assert set(fake.panes) == {"w1:p1", old}, fake.panes
     print("self-test ok")
 
 
