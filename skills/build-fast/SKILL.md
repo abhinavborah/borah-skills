@@ -73,3 +73,7 @@ Only after the base runs. Rank the gaps by value to the done flow. Take one at a
 - When the verify share begins, stop adding features. Run the done flow from a clean start.
 - Stop when the timebox ends, or earlier when done. Do not pad.
 - Report: the done flow and how to run it, planned and actual minutes, what was cut, stubs left, what was not verified. More work needs a new timebox from the user.
+
+## Codex
+
+The same phases apply. Ask in chat instead of AskUserQuestion, read the clock with `date`, and keep separate timings for Codex: its speed per step differs.
