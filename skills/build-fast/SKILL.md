@@ -1,6 +1,6 @@
 ---
 name: build-fast
-description: build-fast ships a working base product against a clock. Defines done as "runs end to end", estimates in agent minutes (not human hours), timeboxes base, iterate and polish phases, and re-plans at checkpoints. Use to build an MVP or prototype product quickly, under a deadline or timebox, or to stop over-engineering and analysis paralysis. Not for throwaway design experiments (use prototype), writing a spec (use spec-interview) or demo polish and pitch (use demo-pitch).
+description: build-fast ships a working base product against a clock. Defines done as "runs end to end", estimates in agent minutes (not human hours), timeboxes base, iterate and polish phases, and re-plans at checkpoints. Use to build an MVP or a working first version quickly, under a deadline or timebox, or to stop over-engineering and analysis paralysis. Not for throwaway design experiments (use prototype), writing a spec (use spec-interview) or demo polish and pitch (use demo-pitch).
 ---
 
 # Build fast
@@ -12,7 +12,7 @@ Get a base product running end to end, then improve it. This skill owns the phas
 Spend a few minutes, not more.
 
 - Timebox: if the user gave none, ask how long there is. Use AskUserQuestion (in Codex, ask in chat and wait). Put it in the same question batch as anything unclear about done. If nobody can answer, state an assumed timebox and mark it assumed.
-- If a rules file has a `hack-kit deadline:` line, the timebox must end before it. Read the time left with `python3 "${CLAUDE_SKILL_DIR}/../submit-pack/scripts/time_left.py" CLAUDE.md AGENTS.md .claude/rules/hack-kit.md`. `${CLAUDE_SKILL_DIR}` is this skill's folder. In Codex and other hosts, use the folder that holds this SKILL.md instead.
+- If a rules file has a `hack-kit deadline:` line, the timebox must end before it. Read the time left (exit 1 means no deadline line, so skip this) with `python3 "${CLAUDE_SKILL_DIR}/../submit-pack/scripts/time_left.py" CLAUDE.md AGENTS.md .claude/rules/hack-kit.md`. `${CLAUDE_SKILL_DIR}` is this skill's folder. In Codex and other hosts, use the folder that holds this SKILL.md instead.
 - Done: one sentence that names the one flow that runs end to end, and the command or action that proves it.
 - Non-goals: a short list of what will not be built in this timebox.
 - If a spec exists under the docs home, take both from it. If the idea is too vague to write the done sentence, use `spec-interview`.
