@@ -1,9 +1,9 @@
 ---
-name: opus-workflow
-description: opus-workflow runs parallel work with the main session (Opus) as orchestrator and Sonnet workers in herdr split panes, one git worktree per packet with disjoint file ownership, a plan the user approves, an ownership gate and a read-only reviewer. Falls back to in-process subagents without herdr. Use when a task has two or more parts that can run in parallel and touch different files. Not for sequential work or a single change (do it directly).
+name: team-workflow
+description: team-workflow runs parallel work with the main session as orchestrator and cost-effective model workers in herdr split panes, one git worktree per packet with disjoint file ownership, a plan the user approves, an ownership gate and a read-only reviewer. Falls back to in-process subagents without herdr. Use when a task has two or more parts that can run in parallel and touch different files. Not for sequential work or a single change (do it directly).
 ---
 
-# Opus workflow
+# Team workflow
 
 `${CLAUDE_SKILL_DIR}` is this skill's folder. In Codex and other hosts, use the folder that holds this SKILL.md instead.
 
@@ -11,13 +11,21 @@ Parallel workers cost coordination: contracts, briefs, a merge gate, and your ow
 
 You are the orchestrator. You plan, dispatch, gate and merge. Workers write the code.
 
+## Models
+
+- The orchestrator is the main session. It should run on the strongest reasoning model the host has. If it does not, tell the user.
+- `worker_model`: one cost-effective model for all workers of the run. The user chooses it at plan approval.
+- `review_model`: the reviewer's model. Default: the same tier as the orchestrator.
+
+Both are written into the plan and passed to `spawn` as `--model`. `spawn` has no default and refuses to start without it.
+
 Paths below that start with `docs/` are under the docs home. See the `okf-docs` skill.
 
 ## Dispatch paths
 
 | Path | Use when | Workers |
 |---|---|---|
-| herdr (primary) | the herdr preflight passes | `claude` processes in split panes, model `sonnet` |
+| herdr (primary) | the herdr preflight passes | worker processes in split panes, model `worker_model` |
 | in-process (fallback) | herdr is unavailable or teams are off | subagents, see [references/inprocess.md](references/inprocess.md) |
 
 If you fall back, tell the user first and say why.
@@ -43,13 +51,13 @@ If not, say so and work sequentially.
 
 ## 2. Plan
 
-Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides the boundary contract, the ownership table, shared files, checks, dispatch path and release boundary.
+Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides `worker_model`, `review_model`, the boundary contract, the ownership table, shared files, checks, dispatch path and release boundary.
 
 The ownership table is also a fenced `json ownership` block. It is the ledger the gate reads, and the only source of ownership. A scope change goes through you: edit the ledger and commit it before the worker continues. Never widen a worker's scope by message.
 
 ## 3. Approve
 
-Show the plan: packet count, path, worker model. Ask the user to approve it with AskUserQuestion (in Codex, or without that tool, ask in chat and wait). Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
+Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (in Codex, or without that tool, ask in chat and wait). In the same question, ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write the answer into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
 
 Then commit the skeleton: the contract files and the empty module layout every packet builds on. Commit it before any worktree exists, and keep its commit id as the base for the gate.
 
@@ -75,16 +83,16 @@ Read [references/herdr.md](references/herdr.md) before the first spawn.
 3. Spawn. The script makes each worktree, splits a pane, starts the worker, retries a busy pane, checks that the worker is ready and sends the first prompt, one worker at a time:
 
 ```shell
-python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --packet <name> <name>
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --model <worker_model> --packet <name> <name>
 ```
 
-Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers, and `--kind omp` starts omp workers (see [references/herdr.md](references/herdr.md), "omp workers").
+Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. Every spawn needs `--model`, also a respawn: take it from the plan. `--kind codex` starts Codex workers, and `--kind omp` starts omp workers (see [references/herdr.md](references/herdr.md), "omp workers").
 
 Exit 15 means a worker got no prompt: it is at a folder trust dialog or another startup dialog (such as MCP server approval), is blocked or not ready, or exited. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker, or restarts one that exited. Drop names that were already prompted.
 
 A notice that says `Closes in <n>s` is waited out. `--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog and its add-directory dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
 
-A read-only worker can still write: it keeps `Write` (for its status file) and the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
+A read-only worker can still write: a Claude worker keeps `Write` (for its status file) and the shell, and an omp worker keeps the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
 
 ## 6. Wait
 
@@ -143,10 +151,10 @@ On a conflict, never take one side across a file. Compare both changes with the 
 After the merges, tear down the finished writers (`teardown --run <run-dir> <names>`) to free their slots. Then run one more worker as reviewer, read-only. Write `briefs/review.md` with the base commit, the plan path and the reviewer section of the brief template, then:
 
 ```shell
-python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model opus
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model <review_model>
 ```
 
-Watch it the same way. Its tool limits remove `Edit` and `NotebookEdit` only: `Write` and the shell can both write. When `watch` exits 0, run `teardown --run <run-dir> review` before any fix or commit. It runs the read-only gate from step 5: if it reports `read-only gate failed`, stop and report. Verify each finding before you fix it.
+Watch it the same way. For Claude its tool limits remove `Edit` and `NotebookEdit` only, so `Write` and the shell can both write. For omp they remove `edit`, `ast_edit` and `write`, so the shell can still write. When `watch` exits 0, run `teardown --run <run-dir> review` before any fix or commit. It runs the read-only gate from step 5: if it reports `read-only gate failed`, stop and report. Verify each finding before you fix it.
 
 ## 10. Teardown and close
 
@@ -154,7 +162,7 @@ Watch it the same way. Its tool limits remove `Edit` and `NotebookEdit` only: `W
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" teardown --run <run-dir>
 ```
 
-It sends `/exit`, confirms the agent is gone, and closes only panes this run created. Resolve everything it reports as left over. Then remove merged worktrees with `git worktree remove <repo>.<packet>` and `git branch -d <packet>`. Keep an unmerged one and tell the user.
+It sends `/exit`, confirms Claude's "Background work is running" dialog (option "Exit and stop tasks", only when the screen shows the pointer on it), confirms the agent is gone, and closes only panes this run created. Resolve everything it reports as left over. Then remove merged worktrees with `git worktree remove <repo>.<packet>` and `git branch -d <packet>`. Keep an unmerged one and tell the user.
 
 Record key decisions and failure causes with the `project-log` skill if the user agreed to a journal. Workers never write the journal. Write a session handoff with the `session-handoff` skill, and report what merged, what failed and what is left.
 

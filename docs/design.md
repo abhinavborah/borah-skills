@@ -142,3 +142,14 @@ An independent review of the HackerRank Orchestrate October 2026 project (51 com
 - `--accept-trust` also covers Claude's add-directory dialog, with the same pointer check.
 - A startup notice that says `Closes in <n>s` is waited out and never answered.
 - `herdr agent start` failing with `agent_not_ready` is handled as a worker at a startup dialog.
+
+## Addendum 2026-12-05: opus-workflow is renamed team-workflow
+
+opus-workflow is renamed team-workflow. Older addenda keep the old name.
+
+- Model tiers are host-agnostic. The orchestrator is the main session, on the strongest reasoning model the host has. `worker_model` (cost-effective) is chosen by the user at plan approval and `review_model` defaults to the orchestrator's tier. Both are written in the plan.
+- `spawn` requires `--model` for every kind and has no default. It is a flag only, not copied into `state.json`: the plan stays the single source, so the two cannot drift.
+- Read-only omp workers also lose `write`; they write their status file with the shell.
+- `teardown` confirms Claude's "Background work is running" dialog only when the pointer is on "Exit and stop tasks". omp's `/exit` has no prompt.
+- `teardown` lists "worktree left" only for the workers it was asked about.
+- The startup notice wait tolerates wrapped text and lasts up to 60 polls.
