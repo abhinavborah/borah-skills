@@ -9,7 +9,7 @@ Facts about the installed herdr come from `herdr agent` and `herdr pane` (runnin
 3. Splits a pane: your pane once to the right, then the first worker to the right (two columns), then downward. Splits run one at a time, because concurrent splits race.
 4. Records the pane in `state.json`.
 5. Waits 3 s, then starts the agent, retrying up to 20 times on `agent_pane_busy`.
-6. Checks readiness before any prompt: polls `herdr agent get <name>` every 1 s, at most 30 times, until `idle`, `done` or `blocked`, then reads the visible screen. herdr can report the folder trust dialog as `idle`, so the screen is read in every case. A trust dialog or a `blocked` worker stops `spawn` with exit 15 and no prompt.
+6. Checks readiness before any prompt: polls `herdr agent get <name>` every 1 s, at most 30 times, until `idle`, `done` or `blocked`, then reads the visible screen. herdr can report the folder trust dialog as `idle`, so the screen is read in every case. A trust dialog (without `--accept-trust`) or a `blocked` worker stops `spawn` with exit 15 and no prompt.
 7. Sends the first prompt: the swarm teammate sentence, the leaf rule, "the plan is approved", the pre-approved write paths, and the brief path. The brief itself is never pasted into the prompt.
 
 Claude workers run with the chosen model, permission mode `auto`, the run dir added as a writable directory, and these tools denied: `Agent`, `Workflow`, `herdr` commands, `git push`. Read-only workers also lose `Edit` and `NotebookEdit`. They are not read-only: `Write` (needed for the status file) and the shell can both write. After one finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths.

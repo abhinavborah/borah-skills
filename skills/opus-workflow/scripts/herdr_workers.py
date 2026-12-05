@@ -113,7 +113,7 @@ def first_prompt(rundir, name, cwd, readonly):
     brief, status = rundir / "briefs" / f"{name}.md", rundir / "status" / f"{name}.md"
     writes = f"{status}" if readonly else f"files your brief lists under May write inside {cwd}, commits on your branch there, and {status}"
     return (
-        # swarm.md section 4 requires these three sentences verbatim
+        # swarm.md section 4 requires the next two strings verbatim
         "You are a Depth 1 Teammate. You may spawn in-process subagents (Depth 2) but cannot spawn further teammates. "
         "Require plan approval before making changes. Report stalls and failures to the lead. "
         f"This run overrides that: you are a leaf (no subagents), and the user already approved the plan, so do not stop to ask before these writes: {writes}. "
