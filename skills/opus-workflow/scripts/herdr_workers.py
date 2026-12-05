@@ -39,6 +39,10 @@ READY_POLLS = 30  # 1 s apart
 TRUST = "Yes, I trust this folder"  # Claude Code 2.1.332; the dialog starts on "No, exit"
 CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
 ON_TRUST = re.compile(r"❯\s*(?:\d+\.\s*)?" + TRUST)
+RULE = re.compile(r"\s*╭?───")
+# a selection pointer on a choice, a dialog footer or an approval question; a bare "❯ text" can be a shell prompt
+ASKS = re.compile(r"❯\s*(?:\d+\.|(?:Yes|No)\b)|enter to (?:confirm|select)|esc to (?:cancel|reject)|do you want|would you like", re.I)
+SELECTS = re.compile(r"❯\s*(?:\d+\.|(?:Yes|No)\b)|enter to (?:confirm|select)|esc to (?:cancel|reject)", re.I)
 
 
 def sh(argv):
@@ -165,26 +169,52 @@ def accept_trust_dialog(run, sleep, name, pane, text):
     raise NotReady(f"could not select {TRUST!r}: answer the dialog in pane {pane}")
 
 
-def wait_ready(run, sleep, name, pane, cwd, accept_trust):
-    """Return once the worker can take a prompt. herdr can report a trust dialog as idle, so read the screen too."""
-    accepted, blocked, status = False, 0, None
+def is_dialog(text):
+    """True for a screen that asks something instead of showing Claude's input prompt.
+
+    The input prompt is a line starting with the pointer between the last two horizontal rules, as in herdr's
+    live_prompt_box rule. The line may hold placeholder text.
+    """
+    lines = text.splitlines()
+    rules = [i for i, line in enumerate(lines) if RULE.match(line)]
+    box = lines[rules[-2] + 1:rules[-1]] if len(rules) > 1 else []
+    at_prompt = any(line.lstrip(" │").startswith("❯") for line in box) and not SELECTS.search("\n".join(box))
+    return not at_prompt and bool(ASKS.search(text))
+
+
+def head_of(text):
+    return " | ".join([line.strip() for line in text.splitlines() if line.strip()][:5])
+
+
+def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
+    """Return once the worker can take a prompt. herdr can misread a dialog, so read the screen on every poll."""
+    accepted, blocked, status, dialog, text = False, 0, None, False, ""
     for _ in range(READY_POLLS):
-        status = herdr_json(run, "agent", "get", name)["agent"]["agent_status"]
-        if status in ("idle", "done", "blocked"):
-            text = screen(run, pane)
-            if TRUST in text:
-                if not accept_trust:
-                    raise NotReady(f"trust dialog for {cwd}: rerun with --accept-trust or accept it in pane {pane}")
-                if not accepted:
-                    accept_trust_dialog(run, sleep, name, pane, text)
-                    accepted = True
-            elif status != "blocked":
-                return
-            else:
+        try:
+            status = herdr_json(run, "agent", "get", name)["agent"]["agent_status"]
+        except Fail:
+            if any(a.get("name") == name for a in agents(run)):
+                raise
+            raise NotReady(f"{name} exited before its first prompt (for example \"No, exit\"): run the same spawn again to restart it")
+        text = screen(run, pane)
+        dialog = False
+        if TRUST in text:
+            if not accept_trust:
+                raise NotReady(f"trust dialog for {cwd}: rerun with --accept-trust or accept it in pane {pane}")
+            if not accepted:
+                accept_trust_dialog(run, sleep, name, pane, text)
+                accepted = True
+        else:
+            dialog = kind == "claude" and is_dialog(text)  # codex draws its prompt differently
+            if status == "blocked":
                 blocked += 1
                 if not accepted or blocked >= 3:  # right after accepting, the status can lag the screen
-                    raise NotReady(f"{name} is blocked before its first prompt: read pane {pane}")
+                    raise NotReady(f"{name} is blocked before its first prompt: read pane {pane}. Screen: {head_of(text)}")
+            elif status in ("idle", "done") and not dialog:
+                return
         sleep(1)
+    if dialog:  # only the trust dialog is ever answered here
+        raise NotReady(f"{name} is at a startup dialog: answer it in pane {pane}, then rerun spawn. Screen: {head_of(text)}")
     raise NotReady(f"{name} not ready after {READY_POLLS} polls (status {status}): read pane {pane}")
 
 
@@ -225,7 +255,7 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
             w = state["workers"][name] = {"pane": pane, "cwd": str(cwd), "kind": kind, "readonly": readonly, "branch": None if readonly else name, "prompted": False}
             save(rundir, state)  # before the start, so a failed start still leaves a pane teardown knows about
             start_agent(run, sleep, name, kind, pane, agent_args(kind, model, rundir, readonly))
-        wait_ready(run, sleep, name, pane, cwd, accept_trust)
+        wait_ready(run, sleep, name, pane, cwd, accept_trust, w["kind"])
         rc, out, err = run(["herdr", "agent", "prompt", name, first_prompt(rundir, name, cwd, is_readonly), "--wait", "--until", "working", "--until", "blocked", "--timeout", "30000"])
         w["prompted"] = True  # also when unconfirmed: a resend could run the work twice
         save(rundir, state)
@@ -342,13 +372,18 @@ TRUST_ON_NO = "Accessing workspace:\n \u276f No, exit\n   Yes, I trust this fold
 TRUST_ON_YES = "Accessing workspace:\n   No, exit\n \u276f Yes, I trust this folder\n Enter to confirm\n"
 
 
+MCP_DIALOG = "New MCP server found in .mcp.json: db\n \u276f 1. Use this MCP server\n   2. Continue without it\n Enter to confirm \u00b7 Esc to cancel\n"
+PROMPT_BOX = "\u276f claude\n" + "\u2500" * 20 + "\n\u276f Try \"how do I log an error?\"\n" + "\u2500" * 20 + "\n  ? for shortcuts\n"
+
+
 class FakeHerdr:
     """Stands in for herdr in the self-test; git commands run for real."""
 
     def __init__(self, cwd):
         self.panes = {"w1:p1": {"pane_id": "w1:p1", "cwd": cwd}}
         self.agents, self.calls, self.busy, self.n = {}, [], 0, 1
-        self.startup, self.screens = None, {}  # startup: None, "trust" or "blocked"
+        self.startup, self.screens = None, {}  # startup: None, "trust", "blocked", "mcp" or "exited"
+        self.status = "idle"  # what herdr reports for a started agent that is not blocked
 
     def __call__(self, argv):
         if argv[0] != "herdr":
@@ -369,6 +404,8 @@ class FakeHerdr:
         if verb == ("pane", "read"):
             return 0, self.screens.get(argv[3], "> \n"), ""
         if verb == ("agent", "get"):
+            if argv[3] not in self.agents:
+                return 1, "", '{"error":{"code":"agent_not_found"}}'
             return ok({"agent": self.agents[argv[3]]})
         if verb == ("agent", "send-keys"):
             agent, key = self.agents[argv[3]], argv[4]
@@ -387,9 +424,11 @@ class FakeHerdr:
                 self.busy -= 1
                 return 1, "", '{"error":{"code":"agent_pane_busy"}}'
             pane = argv[argv.index("--pane") + 1]
-            self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup == "blocked" else "idle"}
-            # herdr has no rule for the trust dialog, so it reads as idle
-            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", None: "> \n"}[self.startup]
+            if self.startup == "exited":
+                return ok({})
+            self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup == "blocked" else self.status}
+            # herdr has no rule for the trust dialog, so it can read as idle
+            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, None: PROMPT_BOX}[self.startup]
             return ok({})
         if verb == ("agent", "prompt"):
             if argv[4] == "/exit":
@@ -488,7 +527,7 @@ def self_test():
 def readiness_test(repo, rundir, nosleep):
     """Idle path, trust dialog with and without the flag, other blocked, and a moved pane."""
     (rundir / "briefs").mkdir(parents=True)
-    for n in ("ok", "yes", "no", "stuck"):
+    for n in ("ok", "yes", "no", "stuck", "unk", "busy", "mcp", "quit"):
         (rundir / "briefs" / f"{n}.md").write_text("x\n")
     fake = FakeHerdr(str(repo))
 
@@ -498,9 +537,9 @@ def readiness_test(repo, rundir, nosleep):
     def calls(verb, name):
         return [c for c in fake.calls if c[1:4] == ["agent", verb, name]]
 
-    def not_ready(name, needle):
+    def not_ready(name, needle, **kw):
         try:
-            go(name)
+            go(name, **kw)
             raise AssertionError(name)
         except NotReady as e:
             assert needle in str(e), e
@@ -521,6 +560,26 @@ def readiness_test(repo, rundir, nosleep):
 
     fake.startup = "blocked"
     not_ready("stuck", "is blocked before its first prompt")
+
+    for n in ("yes", "no", "stuck"):  # free wave slots
+        del fake.agents[n]
+
+    # the screen is read whatever status herdr reports
+    fake.startup, fake.status = "trust", "unknown"
+    go("unk", accept_trust=True)
+    assert [c[4] for c in calls("send-keys", "unk")] == ["down", "enter"] and calls("prompt", "unk")
+    fake.status = "working"
+    not_ready("busy", "rerun with --accept-trust")
+
+    # any other dialog is not ready, and --accept-trust does not answer it
+    fake.startup, fake.status = "mcp", "idle"
+    not_ready("mcp", "New MCP server found")
+    not_ready("mcp", "New MCP server found", accept_trust=True)
+    assert not is_dialog(PROMPT_BOX) and not is_dialog("\u276f claude\n") and is_dialog(MCP_DIALOG)
+
+    fake.startup = "exited"
+    not_ready("quit", "exited before its first prompt")
+    fake.startup = None
 
     pane = load(rundir)["workers"]["ok"]["pane"]
     del fake.panes[pane]
