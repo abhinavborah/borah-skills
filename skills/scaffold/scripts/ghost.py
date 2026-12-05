@@ -235,7 +235,7 @@ def self_test():
         out = "\n".join(check(r))
         assert "agent marker" in out and ".gitignore:1" in out, out
 
-    # linked worktrees (where orchestrate dispatches writers) share hook and config
+    # linked worktrees (where opus-workflow dispatches writers) share hook and config
     with tempfile.TemporaryDirectory() as t:
         r, wt = Path(t) / "main", Path(t) / "wt"
         r.mkdir()

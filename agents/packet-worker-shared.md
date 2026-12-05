@@ -1,6 +1,6 @@
 ---
 name: packet-worker-shared
-description: Does one orchestrate packet in the shared working tree, stays inside the files it owns, never runs git write commands, and reports to a file. Use only when dispatched by the orchestrate skill in shared mode with a brief.
+description: Does one opus-workflow packet in the shared working tree, stays inside the files it owns, never runs git write commands, and reports to a file. Use only when dispatched by the opus-workflow skill in its in-process fallback, shared mode, with a brief.
 disallowedTools: Agent
 maxTurns: 80
 ---

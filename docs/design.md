@@ -113,3 +113,25 @@ An independent review of the HackerRank Orchestrate October 2026 project (51 com
 - New skills: `contract-check` (organizer rules, found late by hand), `eval-harness` (a 100 percent claim was overturned for lack of a holdout), `submit-pack` (archive rebuilt three times, traces split across folders, deadline never shown).
 - Removed: `ste`, `test-first`, `spike` (never triggered, overlap skills the user already has), `better-ui` (merged into `demo-pitch`), and the journal nudge hook (it reported on HEAD, not on what the command did).
 - Not done: merging `okf-docs` with the user's own `okf` skill, which lives outside this repo, and shrinking `scaffold` to its ghost mode core.
+
+## Addendum 2026-12-04: orchestrate is now opus-workflow
+
+- `orchestrate` is renamed to `opus-workflow`. Earlier text that names `orchestrate` refers to this skill.
+- Primary dispatch is herdr: the main session (Opus) orchestrates `claude` workers on Sonnet in split panes. Without herdr, or with teams off, it says so and uses the in-process path with the `packet-worker` agents.
+- Code writers get a plain `git worktree` each (`<repo>.<packet>`), merged one at a time. Not worktrunk.
+- Herdr workers report through status files. `SendMessage` does not reach herdr panes.
+- Herdr workers have no agent definition, so the leaf rule is enforced with `--disallowedTools` on Claude workers. Codex workers have only the brief. The agent-definition rule under "Parallel work" applies to the fallback.
+- The reviewer is one more herdr worker, read-only, on Opus.
+- `herdr_workers.py` encodes failures seen in a real run: the inherited pane id can be stale, so pane ids are always explicit; a fresh pane can answer `agent_pane_busy`, so the start is retried; a busy agent cannot be read by line count, so progress comes from status files.
+
+## Addendum 2026-12-05: build-fast
+
+`build-fast` owns the phase order (base, iterate, polish, verify) and the clock for a timeboxed build. It does not own code size (`ponytail` or `lean-build`, if installed), throwaway design experiments (`prototype`), scope interviews (`spec-interview`) or demo polish (`demo-pitch`). Estimates are in agent minutes, counted by steps and checked against `date`, because model forecasts of run time are poor ([AgentTime](https://arxiv.org/html/2610.09944v1), 2026-10). The per-call time, per-step ranges, 2x re-plan trigger, 25% verify reserve and phase split are unmeasured guesses. A checkpoint script was not added: reading the clock is enough.
+
+## Addendum 2026-12-05: opus-workflow review fixes
+
+`spawn` checks that a worker is ready before the first prompt. It stops with exit 15 at a folder trust dialog or a blocked worker. `--accept-trust` (opt-in) accepts Claude's trust dialog without a human look. Read-only workers can still write (the `Write` tool and the shell), so the orchestrator requires an empty `git status --porcelain` after them. The gate does not see commits a read-only worker made.
+
+## Addendum 2026-12-05: opus-workflow second review round
+
+`spawn` reads the screen on every poll, whatever the status, and stops with exit 15 at a folder trust dialog, any other startup dialog (for example MCP server approval), a blocked worker or an agent that exited. Only Claude's trust dialog may be accepted, and only with `--accept-trust`, which also enables hooks and permissions the folder declares. For read-only workers `spawn` records HEAD, branch and stash count, and `teardown` requires them unchanged plus an empty `git status --porcelain`. The orchestrator arms `watch` with the Monitor tool (`python3 -u`, timeout just under the 30 minute Monitor limit, re-arm on exit 13) or a background shell, never by hand polling.

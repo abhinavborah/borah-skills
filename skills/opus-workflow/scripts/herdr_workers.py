@@ -1,0 +1,712 @@
+#!/usr/bin/env python3
+"""Herdr mechanics for opus-workflow: spawn workers in split panes, wait for them, tear them down.
+
+Usage: herdr_workers.py spawn --run DIR --from-pane ID [--repo DIR] [--base REF]
+                        (--packet NAME ... | --readonly NAME ...) [--kind claude|codex] [--model M]
+                        [--accept-trust]
+       herdr_workers.py watch --run DIR [--timeout SEC] [--interval SEC] [--idle-polls N] [NAME ...]
+       herdr_workers.py teardown --run DIR [--force] [NAME ...]
+       herdr_workers.py --self-test
+
+DIR (the run dir) holds briefs/NAME.md, status/NAME.md and state.json. Keep it outside the repo.
+--packet makes a git worktree <main repo>.NAME on branch NAME and starts the worker there.
+--readonly starts the worker in the repo itself (reviewer, research).
+Before the first prompt, spawn checks that the worker is ready and not at a dialog. --accept-trust lets it
+answer Claude's folder trust dialog, which trusts that folder without a human look and enables the hooks,
+permissions and helpers it declares. No other dialog is answered.
+spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust or other dialog, blocked, or exited), not prompted.
+Rerun spawn with the same name.
+watch exit codes: 0 all done, 10 stalled, 11 blocked, 12 agent gone, 13 timeout, 14 idle without done,
+1 or 2 script error (read stderr).
+teardown exit codes: 0 clean, 1 something is left over, including a read-only worker after which the repo's
+HEAD, branch, stash count or clean state differ from what spawn recorded.
+Pane ids are always explicit, because the inherited current-pane variable can be stale.
+"""
+import argparse
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
+RESERVED = {"docs", "swarm"}  # <repo>.docs is the docs home, <repo>.swarm holds run dirs
+MAX_LIVE = 5
+DONE = re.compile(r"^STATUS: DONE\s*$", re.M)
+STALLED = re.compile(r"^STALLED:.*$", re.M)
+READY_POLLS = 30  # 1 s apart
+TRUST = "Yes, I trust this folder"  # Claude Code 2.1.332; the dialog starts on "No, exit"
+CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
+ON_TRUST = re.compile(r"❯\s*(?:\d+\.\s*)?" + TRUST)
+RULE = re.compile(r"\s*╭?───")
+# a selection pointer on a choice, a dialog footer or an approval question; a bare "❯ text" can be a shell prompt
+ASKS = re.compile(r"❯\s*(?:\d+\.|(?:Yes|No)\b)|enter to (?:confirm|select)|esc to (?:cancel|reject)|do you want|would you like", re.I)
+SELECTS = re.compile(r"❯\s*(?:\d+\.|(?:Yes|No)\b)|enter to (?:confirm|select)|esc to (?:cancel|reject)", re.I)
+
+
+def sh(argv):
+    r = subprocess.run(argv, capture_output=True, text=True)
+    return r.returncode, r.stdout, r.stderr
+
+
+class Fail(Exception):
+    code = 1
+
+
+class NotReady(Fail):
+    code = 15
+
+
+def must(run, argv):
+    rc, out, err = run(argv)
+    if rc:
+        raise Fail(f"{' '.join(argv[:4])} failed: {(err or out).strip()}")
+    return out
+
+
+def herdr_json(run, *args):
+    return json.loads(must(run, ["herdr", *args]))["result"]
+
+
+def panes(run):
+    ws = os.environ.get("HERDR_WORKSPACE_ID")
+    return {p["pane_id"]: p for p in herdr_json(run, "pane", "list", *(["--workspace", ws] if ws else []))["panes"]}
+
+
+def agents(run):
+    return herdr_json(run, "agent", "list")["agents"]
+
+
+def load(rundir):
+    p = rundir / "state.json"
+    return json.loads(p.read_text()) if p.exists() else {"own_pane": None, "before": [], "workers": {}, "panes": []}
+
+
+def save(rundir, state):
+    tmp = rundir / "state.json.tmp"
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.replace(rundir / "state.json")
+
+
+def main_root(run, repo):
+    common = must(run, ["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
+    return Path(common).parent
+
+
+def worktree(run, repo, name, base):
+    root = main_root(run, repo)
+    path = root.parent / f"{root.name}.{name}"
+    if path.exists():  # resume or respawn: reuse only the worktree that is on this packet's branch
+        rc, out, _ = run(["git", "-C", str(path), "rev-parse", "--abbrev-ref", "HEAD"])
+        if rc or out.strip() != name:
+            raise Fail(f"{path} exists and is not a worktree on branch {name}")
+        return path
+    must(run, ["git", "-C", str(repo), "worktree", "add", str(path), "-b", name, base])
+    return path
+
+
+def repo_state(run, repo):
+    git = lambda *args: must(run, ["git", "-C", str(repo), *args]).strip()
+    return {"HEAD": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "stash count": len(git("stash", "list").splitlines())}
+
+
+def repo_changes(run, repo, before):
+    now = repo_state(run, repo)
+    changed = [f"{key} was {before[key]}, now {now[key]}" for key in before if now[key] != before[key]]
+    dirty = must(run, ["git", "-C", str(repo), "status", "--porcelain"]).strip()
+    return changed + ([f"uncommitted: {', '.join(dirty.splitlines()[:5])}"] if dirty else [])
+
+
+def agent_args(kind, model, rundir, readonly):
+    if kind == "codex":
+        return ["--sandbox", "workspace-write", "--add-dir", str(rundir)] + (["--model", model] if model else [])
+    deny = ["Agent", "Workflow", "Bash(herdr:*)", "Bash(git push:*)"] + (["Edit", "NotebookEdit"] if readonly else [])
+    return ["--model", model or "sonnet", "--permission-mode", "auto", "--disallowedTools", *deny, "--add-dir", str(rundir)]
+
+
+def first_prompt(rundir, name, cwd, readonly):
+    brief, status = rundir / "briefs" / f"{name}.md", rundir / "status" / f"{name}.md"
+    writes = f"{status}" if readonly else f"files your brief lists under May write inside {cwd}, commits on your branch there, and {status}"
+    return (
+        # swarm.md section 4 requires the next two strings verbatim
+        "You are a Depth 1 Teammate. You may spawn in-process subagents (Depth 2) but cannot spawn further teammates. "
+        "Require plan approval before making changes. Report stalls and failures to the lead. "
+        f"This run overrides that: you are a leaf (no subagents), and the user already approved the plan, so do not stop to ask before these writes: {writes}. "
+        f"Read {brief} and execute it. Your name is {name}. Report only through {status} until it ends with STATUS: DONE."
+    )
+
+
+def split_target(own, mine):
+    """Own pane splits right once, the first worker splits right (2 columns), the rest split down."""
+    if not mine:
+        return own, "right"
+    if len(mine) == 1:
+        return mine[0], "right"
+    return mine[len(mine) - 2], "down"
+
+
+def start_agent(run, sleep, name, kind, pane, extra):
+    argv = ["herdr", "agent", "start", name, "--kind", kind, "--pane", pane, "--timeout", "60000", "--", *extra]
+    sleep(3)  # a fresh pane is not at its shell prompt yet
+    out = err = ""
+    for _ in range(20):
+        rc, out, err = run(argv)
+        if not rc:
+            return
+        if "agent_pane_busy" not in err + out:
+            break
+        sleep(1)
+    raise Fail(f"agent start {name} on {pane} failed: {(err or out).strip()}")
+
+
+def screen(run, pane):
+    return must(run, ["herdr", "pane", "read", pane, "--source", "visible"])  # plain text, not JSON
+
+
+def accept_trust_dialog(run, sleep, name, pane, text):
+    """Move the pointer to the trust option and press enter only once the screen shows it there."""
+    for _ in range(3):
+        if ON_TRUST.search(text):
+            must(run, ["herdr", "agent", "send-keys", name, "enter"])
+            return
+        lines = text.splitlines()
+        yes = next((i for i, line in enumerate(lines) if TRUST in line), None)
+        pointer = next((i for i, line in enumerate(lines) if CHOICE.search(line)), None)
+        if yes is None or pointer is None:
+            break
+        must(run, ["herdr", "agent", "send-keys", name, "down" if pointer < yes else "up"])
+        sleep(1)
+        text = screen(run, pane)
+    raise NotReady(f"could not select {TRUST!r}: answer the dialog in pane {pane}")
+
+
+def is_dialog(text):
+    """True for a screen that asks something instead of showing Claude's input prompt.
+
+    The input prompt is a line starting with the pointer between the last two horizontal rules, as in herdr's
+    live_prompt_box rule. The line may hold placeholder text.
+    """
+    lines = text.splitlines()
+    rules = [i for i, line in enumerate(lines) if RULE.match(line)]
+    box = lines[rules[-2] + 1:rules[-1]] if len(rules) > 1 else []
+    at_prompt = any(line.lstrip(" │").startswith("❯") for line in box) and not SELECTS.search("\n".join(box))
+    return not at_prompt and bool(ASKS.search(text))
+
+
+def head_of(text):
+    return " | ".join([line.strip() for line in text.splitlines() if line.strip()][:5])
+
+
+def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
+    """Return once the worker can take a prompt. herdr can misread a dialog, so read the screen on every poll."""
+    accepted, blocked, status, dialog, text = False, 0, None, False, ""
+    for _ in range(READY_POLLS):
+        try:
+            status = herdr_json(run, "agent", "get", name)["agent"]["agent_status"]
+        except Fail:
+            if any(a.get("name") == name for a in agents(run)):
+                raise
+            raise NotReady(f"{name} exited before its first prompt (for example \"No, exit\"): run the same spawn again to restart it")
+        text = screen(run, pane)
+        dialog = False
+        if TRUST in text:
+            if not accept_trust:
+                raise NotReady(f"trust dialog for {cwd}: rerun with --accept-trust or accept it in pane {pane}")
+            if not accepted:
+                accept_trust_dialog(run, sleep, name, pane, text)
+                accepted = True
+        else:
+            dialog = kind == "claude" and is_dialog(text)  # codex draws its prompt differently
+            if status == "blocked":
+                blocked += 1
+                if not accepted or blocked >= 3:  # right after accepting, the status can lag the screen
+                    raise NotReady(f"{name} is blocked before its first prompt: read pane {pane}. Screen: {head_of(text)}")
+            elif status in ("idle", "done") and not dialog:
+                return
+        sleep(1)
+    if dialog:  # only the trust dialog is ever answered here
+        raise NotReady(f"{name} is at a startup dialog: answer it in pane {pane}, then rerun spawn. Screen: {head_of(text)}")
+    raise NotReady(f"{name} not ready after {READY_POLLS} polls (status {status}): read pane {pane}")
+
+
+def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="HEAD", accept_trust=False, run=sh, sleep=time.sleep):
+    for n in names:
+        if not NAME.match(n) or n in RESERVED:
+            raise Fail(f"bad name {n!r}: use [a-z][a-z0-9_-], at most 32, and not {sorted(RESERVED)}")
+        if not (rundir / "briefs" / f"{n}.md").is_file():
+            raise Fail(f"missing brief {rundir / 'briefs' / (n + '.md')}")
+    state = load(rundir)
+    live = panes(run)
+    if own not in live:
+        raise Fail(f"pane {own} is not in this workspace")
+    state["own_pane"] = own
+    state["before"] = state["before"] or sorted(live)
+    (rundir / "status").mkdir(parents=True, exist_ok=True)
+    for name in names:
+        listed = agents(run)
+        running = {a.get("name") for a in listed}
+        w = state["workers"].get(name)
+        # a worker an earlier spawn started but never prompted is continued, not started again
+        if w and w.get("prompted") is False and any(a.get("name") == name and a.get("pane_id") == w["pane"] for a in listed):
+            pane, cwd, is_readonly = w["pane"], Path(w["cwd"]), w["readonly"]
+        else:
+            if name in running:
+                raise Fail(f"an agent named {name} is already running")
+            if sum(1 for n in state["workers"] if n in running) >= MAX_LIVE:
+                raise Fail(f"{MAX_LIVE} workers are already running; tear down finished workers first")
+            cwd = Path(repo).resolve() if readonly else worktree(run, repo, name, base)
+            is_readonly = readonly
+            before = None
+            if readonly:  # a worker that died ungated keeps its record, so a respawn cannot hide its changes
+                before = (w if w and "repo_changes" not in w and "repo_before" in w else {}).get("repo_before") or repo_state(run, cwd)
+            status = rundir / "status" / f"{name}.md"
+            if status.exists():  # keep the partial report of an earlier attempt, but do not read it as current
+                status.replace(status.with_suffix(".prev.md"))
+            live = panes(run)
+            target, direction = split_target(own, [p for p in state["panes"] if p in live])
+            pane = herdr_json(run, "pane", "split", target, "--direction", direction, "--cwd", str(cwd), "--no-focus")["pane"]["pane_id"]
+            state["panes"].append(pane)
+            w = state["workers"][name] = {"pane": pane, "cwd": str(cwd), "kind": kind, "readonly": readonly, "branch": None if readonly else name, "prompted": False}
+            if before:
+                w["repo_before"] = before
+            save(rundir, state)  # before the start, so a failed start still leaves a pane teardown knows about
+            start_agent(run, sleep, name, kind, pane, agent_args(kind, model, rundir, readonly))
+        wait_ready(run, sleep, name, pane, cwd, accept_trust, w["kind"])
+        rc, out, err = run(["herdr", "agent", "prompt", name, first_prompt(rundir, name, cwd, is_readonly), "--wait", "--until", "working", "--until", "blocked", "--timeout", "30000"])
+        w["prompted"] = True  # also when unconfirmed: a resend could run the work twice
+        save(rundir, state)
+        note = "prompted" if not rc else f"PROMPT UNCONFIRMED, read the pane before resending: {(err or out).strip()}"
+        print(f"{name} pane={pane} cwd={cwd} {note}")
+
+
+def watch(rundir, names=None, timeout=2700, interval=30, idle_polls=6, run=sh, sleep=time.sleep, clock=time.monotonic):
+    state = load(rundir)
+    names = names or [n for n, w in state["workers"].items() if not w.get("closed")]
+    if not names:
+        raise Fail("no workers to watch")
+    end, idle, gone, done = clock() + timeout, {}, {}, set()
+    while True:
+        texts = {n: (p.read_text() if (p := rundir / "status" / f"{n}.md").exists() else "") for n in names}
+        for n in names:
+            if n not in done and DONE.search(texts[n]):
+                done.add(n)
+                print(f"{n}: done", flush=True)
+        stalled = [f"{n}: {m.group(0)}" for n, t in texts.items() if (m := STALLED.search(t))]
+        if stalled:
+            return 10, "STALLED " + "; ".join(stalled)
+        pending = [n for n in names if not DONE.search(texts[n])]
+        if not pending:
+            return 0, f"ALL DONE {len(names)}/{len(names)}"
+        try:
+            seen = {a.get("name"): a.get("agent_status") for a in agents(run)}
+        except (Fail, ValueError, KeyError):
+            seen = None  # a failed poll proves nothing about the workers
+        if seen is not None:
+            blocked = [n for n in pending if seen.get(n) == "blocked"]
+            if blocked:
+                return 11, f"BLOCKED {' '.join(blocked)}"
+            for n in pending:
+                gone[n] = gone.get(n, 0) + 1 if n not in seen else 0
+                idle[n] = idle.get(n, 0) + 1 if seen.get(n) in ("idle", "done") else 0
+            lost = [n for n in pending if gone[n] >= 2]
+            if lost:
+                return 12, f"GONE {' '.join(lost)}"
+            quiet = [n for n in pending if idle[n] >= idle_polls]
+            if quiet:
+                return 14, f"IDLE without STATUS: DONE {' '.join(quiet)}"
+        if clock() >= end:
+            return 13, f"TIMEOUT pending: {' '.join(pending)}"
+        sleep(interval)
+
+
+def same_dir(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except (OSError, TypeError):
+        return a == b
+
+
+def teardown(rundir, names=None, force=False, run=sh, sleep=time.sleep):
+    state = load(rundir)
+    chosen = names or list(state["workers"])
+    unknown = [n for n in chosen if n not in state["workers"]]
+    if unknown:
+        raise Fail(f"not spawned by this run: {' '.join(unknown)}")
+    left = []
+
+    def gate(name, w):
+        """Check once, after the agent is gone, that a read-only worker left the repo as it found it."""
+        if "repo_before" in w and "repo_changes" not in w:
+            w["repo_changes"] = repo_changes(run, w["cwd"], w["repo_before"])
+            save(rundir, state)
+        if w.get("repo_changes"):
+            left.append(f"{name}: read-only gate failed, stop and report: {'; '.join(w['repo_changes'])} (all worktrees share one stash stack)")
+
+    for name in chosen:
+        w = state["workers"][name]
+        if w.get("closed"):
+            gate(name, w)  # reports the stored result again
+            continue
+        pane = w["pane"]
+        listed = agents(run)
+        if pane not in panes(run):  # a moved pane gets a new id, so it may still be open elsewhere
+            if any(a.get("name") == name for a in listed):
+                left.append(f"{name}: pane {pane} is not in this workspace but the agent still runs, not closed")
+            else:
+                gate(name, w)
+                left.append(f"{name}: left over, maybe moved: {pane}")
+            continue
+        agent = next((a for a in listed if a.get("pane_id") == pane), None)
+        if agent and agent.get("name") != name:
+            left.append(f"{name}: pane {pane} now hosts another agent, not touched")
+            continue
+        if agent:
+            status = rundir / "status" / f"{name}.md"
+            finished = status.exists() and DONE.search(status.read_text())
+            if agent.get("agent_status") in ("working", "blocked") and not finished and not force:
+                left.append(f"{name}: still {agent['agent_status']}, not shut down (use --force)")
+                continue
+            run(["herdr", "agent", "prompt", name, "/exit"])
+            for _ in range(15):
+                sleep(1)
+                if not any(a.get("name") == name for a in agents(run)):
+                    break
+            else:
+                if not force:
+                    left.append(f"{name}: did not exit, pane {pane} kept")
+                    continue
+        gate(name, w)
+        info = panes(run).get(pane)
+        if info and pane != state["own_pane"]:
+            if not same_dir(info.get("cwd"), w["cwd"]):
+                left.append(f"{name}: pane {pane} is in {info.get('cwd')}, not {w['cwd']}, not closed")
+                continue
+            rc, out, err = run(["herdr", "pane", "close", pane])
+            if rc:
+                left.append(f"{name}: could not close pane {pane}: {(err or out).strip()}")
+                continue
+        w["closed"] = True
+        save(rundir, state)
+        print(f"{name}: closed")
+    now = panes(run)
+    current = {w["pane"] for w in state["workers"].values()}
+    for pane in state["panes"]:  # left behind by a respawn or a failed start
+        if pane in now and pane not in current:
+            left.append(f"pane {pane}: created by this run, no worker uses it, close it by hand")
+    missing = [p for p in state["before"] if p not in now]
+    if missing:
+        print(f"note: panes that existed before the run are gone: {' '.join(missing)}")
+    for name, w in state["workers"].items():
+        if w["branch"] and Path(w["cwd"]).exists():
+            print(f"worktree left: {w['cwd']} (branch {w['branch']}); remove it after the merge")
+    print("\n".join(left) or "teardown clean")
+    return 1 if left else 0
+
+
+TRUST_ON_NO = "Accessing workspace:\n \u276f No, exit\n   Yes, I trust this folder\n Enter to confirm\n"
+TRUST_ON_YES = "Accessing workspace:\n   No, exit\n \u276f Yes, I trust this folder\n Enter to confirm\n"
+
+
+MCP_DIALOG = "New MCP server found in .mcp.json: db\n \u276f 1. Use this MCP server\n   2. Continue without it\n Enter to confirm \u00b7 Esc to cancel\n"
+PROMPT_BOX = "\u276f claude\n" + "\u2500" * 20 + "\n\u276f Try \"how do I log an error?\"\n" + "\u2500" * 20 + "\n  ? for shortcuts\n"
+
+
+class FakeHerdr:
+    """Stands in for herdr in the self-test; git commands run for real."""
+
+    def __init__(self, cwd):
+        self.panes = {"w1:p1": {"pane_id": "w1:p1", "cwd": cwd}}
+        self.agents, self.calls, self.busy, self.n = {}, [], 0, 1
+        self.startup, self.screens = None, {}  # startup: None, "trust", "blocked", "mcp" or "exited"
+        self.status = "idle"  # what herdr reports for a started agent that is not blocked
+
+    def __call__(self, argv):
+        if argv[0] != "herdr":
+            return sh(argv)
+        self.calls.append(argv)
+        ok = lambda result: (0, json.dumps({"result": result}), "")
+        verb = tuple(argv[1:3])
+        if verb == ("pane", "list"):
+            return ok({"panes": list(self.panes.values())})
+        if verb == ("pane", "split"):
+            self.n += 1
+            pane = f"w1:p{self.n}"
+            self.panes[pane] = {"pane_id": pane, "cwd": argv[argv.index("--cwd") + 1]}
+            return ok({"pane": self.panes[pane]})
+        if verb == ("pane", "close"):
+            del self.panes[argv[3]]
+            return ok({})
+        if verb == ("pane", "read"):
+            return 0, self.screens.get(argv[3], "> \n"), ""
+        if verb == ("agent", "get"):
+            if argv[3] not in self.agents:
+                return 1, "", '{"error":{"code":"agent_not_found"}}'
+            return ok({"agent": self.agents[argv[3]]})
+        if verb == ("agent", "send-keys"):
+            agent, key = self.agents[argv[3]], argv[4]
+            text = self.screens[agent["pane_id"]]
+            if key == "down":
+                self.screens[agent["pane_id"]] = TRUST_ON_YES
+            elif key == "enter" and ON_TRUST.search(text):
+                self.screens[agent["pane_id"]], agent["agent_status"] = "> \n", "idle"
+            elif key == "enter":
+                del self.agents[argv[3]]  # "No, exit"
+            return ok({})
+        if verb == ("agent", "list"):
+            return ok({"agents": list(self.agents.values())})
+        if verb == ("agent", "start"):
+            if self.busy:
+                self.busy -= 1
+                return 1, "", '{"error":{"code":"agent_pane_busy"}}'
+            pane = argv[argv.index("--pane") + 1]
+            if self.startup == "exited":
+                return ok({})
+            self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup == "blocked" else self.status}
+            # herdr has no rule for the trust dialog, so it can read as idle
+            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, None: PROMPT_BOX}[self.startup]
+            return ok({})
+        if verb == ("agent", "prompt"):
+            if argv[4] == "/exit":
+                del self.agents[argv[3]]
+            return ok({})
+        return 2, "", "unknown"
+
+
+def self_test():
+    nosleep = lambda s: None
+    assert split_target("o", []) == ("o", "right")
+    assert split_target("o", ["a"]) == ("a", "right")
+    assert split_target("o", ["a", "b"]) == ("a", "down")
+    assert split_target("o", ["a", "b", "c"]) == ("b", "down")
+    with tempfile.TemporaryDirectory() as t:
+        repo, rundir = Path(t).resolve() / "repo", Path(t).resolve() / "repo.swarm"
+        (rundir / "briefs").mkdir(parents=True)
+        repo.mkdir()
+        for argv in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"]):
+            must(sh, ["git", "-C", str(repo), *argv])
+        for n in ("api", "web", "review", "docs"):
+            (rundir / "briefs" / f"{n}.md").write_text("x\n")
+        fake = FakeHerdr(str(repo))
+        for bad in ("Api", "docs", "nobrief"):
+            try:
+                spawn(rundir, "w1:p1", repo, [bad], False, run=fake, sleep=nosleep)
+                raise AssertionError(bad)
+            except Fail:
+                pass
+        fake.busy = 2
+        spawn(rundir, "w1:p1", repo, ["api", "web"], False, run=fake, sleep=nosleep)
+        spawn(rundir, "w1:p1", repo, ["review"], True, model="opus", run=fake, sleep=nosleep)
+        state = load(rundir)
+        assert [state["workers"][n]["pane"] for n in ("api", "web", "review")] == ["w1:p2", "w1:p3", "w1:p4"]
+        assert (repo.parent / "repo.api" / ".git").exists() and state["workers"]["review"]["cwd"] == str(repo)
+        starts = [c for c in fake.calls if c[1:3] == ["agent", "start"]]
+        assert len(starts) == 5, "two busy retries"
+        assert starts[0][starts[0].index("--model") + 1] == "sonnet" and "Agent" in starts[0] and "Edit" not in starts[0]
+        assert "opus" in starts[-1] and "Edit" in starts[-1]
+        assert not any("--current" in c for c in fake.calls)
+
+        names = ["api", "web", "review"]
+        ticks = iter(range(1000))
+        kw = dict(names=names, run=fake, sleep=nosleep, clock=lambda: next(ticks))
+        for a in fake.agents.values():
+            a["agent_status"] = "working"
+        assert watch(rundir, timeout=3, **kw)[0] == 13
+        fake.agents["web"]["agent_status"] = "blocked"
+        assert watch(rundir, **kw)[0] == 11
+        fake.agents["web"]["agent_status"] = "idle"
+        assert watch(rundir, idle_polls=2, **kw)[0] == 14
+        held = fake.agents.pop("web")
+        assert watch(rundir, **kw)[0] == 12
+        fake.agents["web"] = held
+        held["agent_status"] = "working"
+        (rundir / "status" / "api.md").write_text("the rule says STALLED: reason\nSTALLED: tests fail\n")
+        assert watch(rundir, **kw)[0] == 10
+
+        for n in ("api", "review"):
+            (rundir / "status" / f"{n}.md").write_text("report\nSTATUS: DONE\n")
+        assert teardown(rundir, run=fake, sleep=nosleep) == 1, "web is still working"
+        assert set(fake.panes) == {"w1:p1", "w1:p3"}, fake.panes
+        (rundir / "status" / "web.md").write_text("STATUS: DONE\n")
+        events, late = io.StringIO(), rundir / "status" / "web.md"
+        late.write_text("working\n")
+        with contextlib.redirect_stdout(events):
+            assert watch(rundir, names, run=fake, sleep=lambda s: late.write_text("STATUS: DONE\n"), clock=lambda: 0) == (0, "ALL DONE 3/3")
+        assert events.getvalue().splitlines() == ["api: done", "review: done", "web: done"], events.getvalue()
+        assert teardown(rundir, run=fake, sleep=nosleep) == 0
+        assert set(fake.panes) == {"w1:p1"} and not fake.agents
+
+        # a respawn reuses the worktree and keeps the old report aside
+        spawn(rundir, "w1:p1", repo, ["api"], False, run=fake, sleep=nosleep)
+        assert (rundir / "status" / "api.prev.md").exists() and not (rundir / "status" / "api.md").exists()
+
+        # the wave cap counts live agents, and teardown frees a slot
+        wave = ["w2", "w3", "w4", "w5", "w6"]
+        for n in wave:
+            (rundir / "briefs" / f"{n}.md").write_text("x\n")
+        spawn(rundir, "w1:p1", repo, wave[:4], True, run=fake, sleep=nosleep)
+        try:
+            spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+            raise AssertionError("cap")
+        except Fail:
+            pass
+        (rundir / "status" / "w2.md").write_text("STATUS: DONE\n")
+        assert teardown(rundir, ["w2"], run=fake, sleep=nosleep) == 0
+        spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+
+        # a respawn after a dead agent leaves a pane that teardown reports
+        old = load(rundir)["workers"]["w6"]["pane"]
+        del fake.agents["w6"]
+        spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
+        assert teardown(rundir, force=True, run=fake, sleep=nosleep) == 1
+        assert set(fake.panes) == {"w1:p1", old}, fake.panes
+        readiness_test(repo, Path(t).resolve() / "repo.swarm2", nosleep)
+    print("self-test ok")
+
+
+def readiness_test(repo, rundir, nosleep):
+    """Idle path, trust dialog with and without the flag, other blocked, and a moved pane."""
+    (rundir / "briefs").mkdir(parents=True)
+    for n in ("ok", "yes", "no", "stuck", "unk", "busy", "mcp", "quit"):
+        (rundir / "briefs" / f"{n}.md").write_text("x\n")
+    fake = FakeHerdr(str(repo))
+
+    def go(name, **kw):
+        spawn(rundir, "w1:p1", repo, [name], True, run=fake, sleep=nosleep, **kw)
+
+    def calls(verb, name):
+        return [c for c in fake.calls if c[1:4] == ["agent", verb, name]]
+
+    def not_ready(name, needle, **kw):
+        try:
+            go(name, **kw)
+            raise AssertionError(name)
+        except NotReady as e:
+            assert needle in str(e), e
+        assert not calls("prompt", name) and not calls("send-keys", name)
+
+    go("ok")
+    assert calls("prompt", "ok") and not calls("send-keys", "ok")
+
+    fake.startup = "trust"
+    go("yes", accept_trust=True)
+    assert [c[4] for c in calls("send-keys", "yes")] == ["down", "enter"] and calls("prompt", "yes")
+
+    not_ready("no", "rerun with --accept-trust or accept it in pane")
+    splits = len(fake.panes)
+    go("no", accept_trust=True)  # the rerun continues the same pane
+    assert len(fake.panes) == splits and len(calls("start", "no")) == 1 and calls("prompt", "no")
+    assert load(rundir)["workers"]["no"]["prompted"]
+
+    fake.startup = "blocked"
+    not_ready("stuck", "is blocked before its first prompt")
+
+    for n in ("yes", "no", "stuck"):  # free wave slots
+        del fake.agents[n]
+
+    # the screen is read whatever status herdr reports
+    fake.startup, fake.status = "trust", "unknown"
+    go("unk", accept_trust=True)
+    assert [c[4] for c in calls("send-keys", "unk")] == ["down", "enter"] and calls("prompt", "unk")
+    fake.status = "working"
+    not_ready("busy", "rerun with --accept-trust")
+
+    # any other dialog is not ready, and --accept-trust does not answer it
+    fake.startup, fake.status = "mcp", "idle"
+    not_ready("mcp", "New MCP server found")
+    not_ready("mcp", "New MCP server found", accept_trust=True)
+    assert not is_dialog(PROMPT_BOX) and not is_dialog("\u276f claude\n") and is_dialog(MCP_DIALOG)
+
+    fake.startup = "exited"
+    not_ready("quit", "exited before its first prompt")
+    fake.startup = None
+
+    pane = load(rundir)["workers"]["ok"]["pane"]
+    del fake.panes[pane]
+    fake.agents["ok"]["pane_id"] = "w2:p1"
+    assert teardown(rundir, ["ok"], run=fake, sleep=nosleep) == 1
+    assert "ok" in fake.agents and not load(rundir)["workers"]["ok"].get("closed")
+
+    del fake.agents["ok"]  # moved, then the agent exited
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert teardown(rundir, ["ok"], run=fake, sleep=nosleep) == 1
+    assert f"ok: left over, maybe moved: {pane}" in out.getvalue() and "ok: closed" not in out.getvalue()
+    assert not load(rundir)["workers"]["ok"].get("closed")
+
+    # read-only gate; keep this last, it moves the temp repo's HEAD and branch
+    def down(name):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = teardown(rundir, [name], run=fake, sleep=nosleep)
+        return code, out.getvalue()
+
+    def git(*args):
+        must(sh, ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args])
+
+    assert down("yes")[0] == 0
+    git("commit", "-q", "--allow-empty", "-m", "worker commit")
+    git("switch", "-q", "-c", "elsewhere")
+    (repo / "stray").write_text("x\n")
+    git("stash", "push", "-q", "-u")
+    (repo / "dirty").write_text("x\n")
+    code, text = down("no")
+    assert code == 1 and all(k in text for k in ("HEAD was", "branch was", "stash count was 0, now 1", "dirty")), text
+    (repo / "dirty").unlink()
+    assert down("no")[0] == 1, "the stored result is reported again"
+    assert down("yes")[0] == 0, "a passed gate is not recomputed"
+    go("yes")
+    assert down("yes")[0] == 0, "a respawn after a gate records afresh"
+
+
+def cli(argv):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("spawn")
+    s.add_argument("--run", required=True)
+    s.add_argument("--from-pane", required=True)
+    s.add_argument("--repo", default=".")
+    s.add_argument("--base", default="HEAD")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--packet", nargs="+")
+    g.add_argument("--readonly", nargs="+")
+    s.add_argument("--kind", choices=("claude", "codex"), default="claude")
+    s.add_argument("--model")
+    s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust dialog without a human look; the folder's hooks, permissions and helpers then apply without asking")
+    w = sub.add_parser("watch")
+    w.add_argument("--run", required=True)
+    w.add_argument("--timeout", type=int, default=2700)
+    w.add_argument("--interval", type=int, default=30)
+    w.add_argument("--idle-polls", type=int, default=6)
+    w.add_argument("names", nargs="*")
+    d = sub.add_parser("teardown")
+    d.add_argument("--run", required=True)
+    d.add_argument("--force", action="store_true")
+    d.add_argument("names", nargs="*")
+    a = p.parse_args(argv)
+    if os.environ.get("HERDR_ENV") != "1":
+        raise Fail("HERDR_ENV is not 1: not inside a herdr pane")
+    rundir = Path(a.run).resolve()
+    if a.cmd == "spawn":
+        spawn(rundir, a.from_pane, a.repo, a.packet or a.readonly, bool(a.readonly), a.kind, a.model, a.base, a.accept_trust)
+        return 0
+    if a.cmd == "watch":
+        code, line = watch(rundir, a.names, a.timeout, a.interval, a.idle_polls)
+        print(line)
+        return code
+    return teardown(rundir, a.names, a.force)
+
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv[1:]:
+        self_test()
+        sys.exit(0)
+    try:
+        sys.exit(cli(sys.argv[1:]))
+    except Fail as e:
+        print(e, file=sys.stderr)
+        sys.exit(e.code)
