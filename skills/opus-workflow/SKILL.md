@@ -84,7 +84,7 @@ Exit 15 means a worker got no prompt: it is at a folder trust dialog or another 
 
 `--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
 
-A read-only worker can still write: it keeps `Write` (for its status file) and the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed.
+A read-only worker can still write: it keeps `Write` (for its status file) and the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
 
 ## 6. Wait
 

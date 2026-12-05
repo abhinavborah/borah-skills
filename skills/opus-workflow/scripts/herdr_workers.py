@@ -261,8 +261,9 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
                 raise Fail(f"{MAX_LIVE} workers are already running; tear down finished workers first")
             cwd = Path(repo).resolve() if readonly else worktree(run, repo, name, base)
             is_readonly = readonly
-            # keep the first record of a worker that was never gated, so a respawn cannot hide its changes
-            before = (w or {}).get("repo_before") or (repo_state(run, cwd) if readonly else None)
+            before = None
+            if readonly:  # a worker that died ungated keeps its record, so a respawn cannot hide its changes
+                before = (w if w and "repo_changes" not in w and "repo_before" in w else {}).get("repo_before") or repo_state(run, cwd)
             status = rundir / "status" / f"{name}.md"
             if status.exists():  # keep the partial report of an earlier attempt, but do not read it as current
                 status.replace(status.with_suffix(".prev.md"))
@@ -658,6 +659,8 @@ def readiness_test(repo, rundir, nosleep):
     (repo / "dirty").unlink()
     assert down("no")[0] == 1, "the stored result is reported again"
     assert down("yes")[0] == 0, "a passed gate is not recomputed"
+    go("yes")
+    assert down("yes")[0] == 0, "a respawn after a gate records afresh"
 
 
 def cli(argv):
