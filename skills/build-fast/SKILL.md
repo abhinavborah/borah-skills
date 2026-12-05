@@ -58,8 +58,9 @@ Re-planning means cutting scope, faking a part or taking a simpler route. Never 
 ## 5. No analysis paralysis
 
 - Stack: use what the repo, spec or rules file already uses. Otherwise take the most familiar, boring option with the least setup.
-- A reversible choice gets at most 5 minutes. Take the first option that works, note it in one line, move on.
-- No option surveys, rewrites, new abstractions or tool swaps in the middle of a build.
+- A reversible choice gets at most 5 minutes. Note it in one line, move on.
+- No option surveys, rewrites or tool swaps in the middle of a build.
+- For how little code to write, follow `ponytail` or `lean-build` when installed.
 - A part that resists past its cap gets stubbed or cut, not researched further.
 - The cap never applies to anything hard to undo: deleting data, spending money, publishing, deploying to shared systems, security choices. Ask for those.
 
