@@ -4,6 +4,7 @@
     { "id": 1, "prompt": "I have 45 minutes, build me a working URL shortener MVP", "expected_output": "Reads the clock, writes the done flow and non-goals, estimates in agent minutes with phase end times, builds a walking skeleton first and reports at checkpoints." },
     { "id": 2, "prompt": "we keep over-engineering this app, just get a base version running end to end and then iterate", "expected_output": "Asks for the timebox, defines done and non-goals, builds the thinnest end to end path before any other work and cuts scope at checkpoints." },
     { "id": 3, "prompt": "mock up three different layouts for the settings page so I can pick one", "expected_output": "Does NOT trigger. Throwaway design exploration belongs to prototype.", "should_trigger": false },
-    { "id": 4, "prompt": "the app is done, write the demo script and tidy the screens for judging", "expected_output": "Does NOT trigger. Demo polish and pitch belong to demo-pitch.", "should_trigger": false }
+    { "id": 4, "prompt": "the app is done, write the demo script and tidy the screens for judging", "expected_output": "Does NOT trigger. Demo polish and pitch belong to demo-pitch.", "should_trigger": false },
+    { "id": 5, "prompt": "we have 2.5 hours to build a team expense splitter for a hackathon", "expected_output": "Reads the clock, writes the done flow and non-goals, estimates steps from tool calls and gives phase end times as clock times across 150 minutes. Runs date at each checkpoint, applies actual to planned after the first step, re-plans by cutting scope when a step passes 2 times its estimate, and never extends the timebox silently." }
   ]
 }
