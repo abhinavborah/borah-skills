@@ -47,7 +47,7 @@ ADD_DIR_NO = "No, start without it"
 CLOSING = re.compile(r"Closes in \d+\s*s\b")  # a startup notice that closes by itself
 CLOSING_POLLS = 25
 # omp 19.4.4 approval prompt (Approve / Deny) and generic dialog footers; not checked against a live screen
-OMP_ASKS = re.compile(r"\bApprove\b[\s\S]*\bDeny\b|enter to (?:confirm|select|continue)|esc to (?:cancel|skip)", re.I)
+OMP_ASKS = re.compile(r"^\s*(?:❯\s*)?Approve\b[\s\S]*?^\s*(?:❯\s*)?Deny\b|(?i:enter to (?:confirm|select|continue)|esc to (?:cancel|skip))", re.M)
 CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
 
 
@@ -677,6 +677,7 @@ def startup_test(repo, rundir, nosleep):
     assert rw["tools"]["approval"] == {t: "deny" for t in ("task", "eval")}
     matches = [p["match"] for p in rw["bash"]["patterns"]]
     assert "herdr *" in matches and "git push *" in matches
+    assert OMP_ASKS.search(OMP_APPROVAL) and not OMP_ASKS.search("New: approve or deny tool calls\n> \n")
     fake.startup = "omp"
     refused("ompask", "startup dialog", kind="omp", accept_trust=True)
 
