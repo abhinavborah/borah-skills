@@ -2,7 +2,7 @@
 """Herdr mechanics for opus-workflow: spawn workers in split panes, wait for them, tear them down.
 
 Usage: herdr_workers.py spawn --run DIR --from-pane ID [--repo DIR] [--base REF]
-                        (--packet NAME ... | --readonly NAME ...) [--kind claude|codex] [--model M]
+                        (--packet NAME ... | --readonly NAME ...) [--kind claude|codex|omp] [--model M]
                         [--accept-trust]
        herdr_workers.py watch --run DIR [--timeout SEC] [--interval SEC] [--idle-polls N] [NAME ...]
        herdr_workers.py teardown --run DIR [--force] [NAME ...]
@@ -13,7 +13,8 @@ DIR (the run dir) holds briefs/NAME.md, status/NAME.md and state.json. Keep it o
 --readonly starts the worker in the repo itself (reviewer, research).
 Before the first prompt, spawn checks that the worker is ready and not at a dialog. --accept-trust lets it
 answer Claude's folder trust dialog, which trusts that folder without a human look and enables the hooks,
-permissions and helpers it declares. No other dialog is answered.
+permissions and helpers it declares, and Claude's add-directory dialog for the run dir. No other dialog is
+answered. A notice that says "Closes in <n>s" is waited out.
 spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust or other dialog, blocked, or exited), not prompted.
 Rerun spawn with the same name.
 watch exit codes: 0 all done, 10 stalled, 11 blocked, 12 agent gone, 13 timeout, 14 idle without done,
@@ -41,8 +42,19 @@ DONE = re.compile(r"^STATUS: DONE\s*$", re.M)
 STALLED = re.compile(r"^STALLED:.*$", re.M)
 READY_POLLS = 30  # 1 s apart
 TRUST = "Yes, I trust this folder"  # Claude Code 2.1.332; the dialog starts on "No, exit"
+ADD_DIR = "Yes, add it"  # Claude Code 2.1.337, asked for --add-dir; starts on "No, start without it"
+ADD_DIR_NO = "No, start without it"
+CLOSING = re.compile(r"Closes in \d+\s*s\b")  # a startup notice that closes by itself
+CLOSING_POLLS = 25
+# omp 19.4.4 approval prompt (Approve / Deny) and generic dialog footers; not checked against a live screen
+OMP_ASKS = re.compile(r"^\s*(?:❯\s*)?Approve\b[\s\S]*?^\s*(?:❯\s*)?Deny\b|(?i:enter to (?:confirm|select|continue)|esc to (?:cancel|skip))", re.M)
 CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
-ON_TRUST = re.compile(r"❯\s*(?:\d+\.\s*)?" + TRUST)
+
+
+def pointer_on(option):
+    return re.compile(r"❯\s*(?:\d+\.\s*)?" + re.escape(option))
+
+
 RULE = re.compile(r"\s*╭?───")
 # a selection pointer on a choice, a dialog footer or an approval question; a bare "❯ text" can be a shell prompt
 ASKS = re.compile(r"❯\s*(?:\d+\.|(?:Yes|No)\b)|enter to (?:confirm|select)|esc to (?:cancel|reject)|do you want|would you like", re.I)
@@ -122,7 +134,20 @@ def repo_changes(run, repo, before):
     return changed + ([f"uncommitted: {', '.join(dirty.splitlines()[:5])}"] if dirty else [])
 
 
+def omp_overlay(rundir, readonly):
+    """Write the --config overlay that stands in for --disallowedTools. JSON is valid YAML."""
+    # eval is denied because it can spawn a shell that bash.patterns never sees
+    deny = ["task", "eval"] + (["edit", "ast_edit"] if readonly else [])
+    commands = ["herdr", "herdr *", "git push", "git push *", "git * push", "git * push *"]
+    path = rundir / ("omp-readonly.yml" if readonly else "omp-worker.yml")
+    path.write_text(json.dumps({"tools": {"approval": {t: "deny" for t in deny}},
+                                "bash": {"patterns": [{"match": c, "approval": "deny"} for c in commands]}}, indent=2) + "\n")
+    return path
+
+
 def agent_args(kind, model, rundir, readonly):
+    if kind == "omp":
+        return ["--model", model or "sonnet", "--approval-mode", "yolo", "--config", str(omp_overlay(rundir, readonly)), "--add-dir", str(rundir)]
     if kind == "codex":
         return ["--sandbox", "workspace-write", "--add-dir", str(rundir)] + (["--model", model] if model else [])
     deny = ["Agent", "Workflow", "Bash(herdr:*)", "Bash(git push:*)"] + (["Edit", "NotebookEdit"] if readonly else [])
@@ -158,6 +183,8 @@ def start_agent(run, sleep, name, kind, pane, extra):
         rc, out, err = run(argv)
         if not rc:
             return
+        if "agent_not_ready" in err + out or "blocked during startup" in err + out:
+            return  # at a startup dialog: wait_ready reads the screen and handles it
         if "agent_pane_busy" not in err + out:
             break
         sleep(1)
@@ -168,21 +195,21 @@ def screen(run, pane):
     return must(run, ["herdr", "pane", "read", pane, "--source", "visible"])  # plain text, not JSON
 
 
-def accept_trust_dialog(run, sleep, name, pane, text):
-    """Move the pointer to the trust option and press enter only once the screen shows it there."""
+def accept_trust_dialog(run, sleep, name, pane, text, option=TRUST):
+    """Move the pointer to the accepting option and press enter only once the screen shows it there."""
     for _ in range(3):
-        if ON_TRUST.search(text):
+        if pointer_on(option).search(text):
             must(run, ["herdr", "agent", "send-keys", name, "enter"])
             return
         lines = text.splitlines()
-        yes = next((i for i, line in enumerate(lines) if TRUST in line), None)
+        yes = next((i for i, line in enumerate(lines) if option in line), None)
         pointer = next((i for i, line in enumerate(lines) if CHOICE.search(line)), None)
         if yes is None or pointer is None:
             break
         must(run, ["herdr", "agent", "send-keys", name, "down" if pointer < yes else "up"])
         sleep(1)
         text = screen(run, pane)
-    raise NotReady(f"could not select {TRUST!r}: answer the dialog in pane {pane}")
+    raise NotReady(f"could not select {option!r}: answer the dialog in pane {pane}")
 
 
 def is_dialog(text):
@@ -204,8 +231,9 @@ def head_of(text):
 
 def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
     """Return once the worker can take a prompt. herdr can misread a dialog, so read the screen on every poll."""
-    accepted, blocked, status, dialog, text = False, 0, None, False, ""
-    for _ in range(READY_POLLS):
+    accepted, blocked, status, dialog, text = set(), 0, None, False, ""
+    polls, closing, noticed = 0, 0, False
+    while polls < READY_POLLS:
         try:
             status = herdr_json(run, "agent", "get", name)["agent"]["agent_status"]
         except Fail:
@@ -214,22 +242,31 @@ def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
             raise NotReady(f"{name} exited before its first prompt (for example \"No, exit\"): run the same spawn again to restart it")
         text = screen(run, pane)
         dialog = False
-        if TRUST in text:
+        if CLOSING.search(text) and closing < CLOSING_POLLS:  # never answered; does not use up READY_POLLS
+            closing, noticed = closing + 1, True
+            sleep(1)
+            continue
+        polls += 1
+        option = TRUST if TRUST in text else ADD_DIR if kind == "claude" and ADD_DIR in text and ADD_DIR_NO in text else None
+        if option:
             if not accept_trust:
-                raise NotReady(f"trust dialog for {cwd}: rerun with --accept-trust or accept it in pane {pane}")
-            if not accepted:
-                accept_trust_dialog(run, sleep, name, pane, text)
-                accepted = True
+                what = f"trust dialog for {cwd}" if option == TRUST else "add-directory trust dialog for the run dir"
+                raise NotReady(f"{what}: rerun with --accept-trust or accept it in pane {pane}")
+            if option not in accepted:
+                accept_trust_dialog(run, sleep, name, pane, text, option)
+                accepted.add(option)
+                blocked = 0
         else:
-            dialog = kind == "claude" and is_dialog(text)  # codex draws its prompt differently
+            # codex draws its prompt differently
+            dialog = is_dialog(text) if kind == "claude" else kind == "omp" and bool(OMP_ASKS.search(text))
             if status == "blocked":
                 blocked += 1
-                if not accepted or blocked >= 3:  # right after accepting, the status can lag the screen
+                if not (accepted or noticed) or blocked >= 3:  # right after a dialog closes, the status can lag the screen
                     raise NotReady(f"{name} is blocked before its first prompt: read pane {pane}. Screen: {head_of(text)}")
             elif status in ("idle", "done") and not dialog:
                 return
         sleep(1)
-    if dialog:  # only the trust dialog is ever answered here
+    if dialog:  # only the two trust dialogs are ever answered here
         raise NotReady(f"{name} is at a startup dialog: answer it in pane {pane}, then rerun spawn. Screen: {head_of(text)}")
     raise NotReady(f"{name} not ready after {READY_POLLS} polls (status {status}): read pane {pane}")
 
@@ -410,6 +447,10 @@ def teardown(rundir, names=None, force=False, run=sh, sleep=time.sleep):
 
 TRUST_ON_NO = "Accessing workspace:\n \u276f No, exit\n   Yes, I trust this folder\n Enter to confirm\n"
 TRUST_ON_YES = "Accessing workspace:\n   No, exit\n \u276f Yes, I trust this folder\n Enter to confirm\n"
+ADD_ON_NO = "Adding a new directory\n \u276f No, start without it\n   Yes, add it\n Enter to confirm\n"
+ADD_ON_YES = "Adding a new directory\n   No, start without it\n \u276f Yes, add it\n Enter to confirm\n"
+NOTICE = "Apply (all models)\n \u276f 1. Apply\n   2. Keep 1M\n Closes in 18s\n"
+OMP_APPROVAL = "Allow tool: bash\n Approve\n Deny\n"
 
 
 MCP_DIALOG = "New MCP server found in .mcp.json: db\n \u276f 1. Use this MCP server\n   2. Continue without it\n Enter to confirm \u00b7 Esc to cancel\n"
@@ -422,7 +463,8 @@ class FakeHerdr:
     def __init__(self, cwd):
         self.panes = {"w1:p1": {"pane_id": "w1:p1", "cwd": cwd}}
         self.agents, self.calls, self.busy, self.n = {}, [], 0, 1
-        self.startup, self.screens = None, {}  # startup: None, "trust", "blocked", "mcp" or "exited"
+        self.startup, self.screens = None, {}  # startup: None, "trust", "adddir", "both", "blocked", "mcp", "notice", "omp" or "exited"
+        self.not_ready, self.notice_reads = False, 0
         self.status = "idle"  # what herdr reports for a started agent that is not blocked
 
     def __call__(self, argv):
@@ -442,6 +484,13 @@ class FakeHerdr:
             del self.panes[argv[3]]
             return ok({})
         if verb == ("pane", "read"):
+            if self.screens.get(argv[3]) == NOTICE:
+                self.notice_reads -= 1
+                if self.notice_reads < 0:
+                    self.screens[argv[3]] = PROMPT_BOX
+                    for a in self.agents.values():
+                        if a["pane_id"] == argv[3]:
+                            a["agent_status"] = "idle"
             return 0, self.screens.get(argv[3], "> \n"), ""
         if verb == ("agent", "get"):
             if argv[3] not in self.agents:
@@ -451,8 +500,10 @@ class FakeHerdr:
             agent, key = self.agents[argv[3]], argv[4]
             text = self.screens[agent["pane_id"]]
             if key == "down":
-                self.screens[agent["pane_id"]] = TRUST_ON_YES
-            elif key == "enter" and ON_TRUST.search(text):
+                self.screens[agent["pane_id"]] = ADD_ON_YES if text == ADD_ON_NO else TRUST_ON_YES
+            elif key == "enter" and text == TRUST_ON_YES and agent.pop("then_add", False):
+                self.screens[agent["pane_id"]] = ADD_ON_NO
+            elif key == "enter" and text in (TRUST_ON_YES, ADD_ON_YES):
                 self.screens[agent["pane_id"]], agent["agent_status"] = "> \n", "idle"
             elif key == "enter":
                 del self.agents[argv[3]]  # "No, exit"
@@ -466,9 +517,11 @@ class FakeHerdr:
             pane = argv[argv.index("--pane") + 1]
             if self.startup == "exited":
                 return ok({})
-            self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup == "blocked" else self.status}
+            self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup in ("blocked", "notice") or self.not_ready else self.status, "then_add": self.startup == "both"}
             # herdr has no rule for the trust dialog, so it can read as idle
-            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, None: PROMPT_BOX}[self.startup]
+            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, "adddir": ADD_ON_NO, "both": TRUST_ON_NO, "notice": NOTICE, "omp": OMP_APPROVAL, None: PROMPT_BOX}[self.startup]
+            if self.not_ready:
+                return 1, "", '{"error":{"code":"agent_not_ready","message":"blocked during startup"}}'
             return ok({})
         if verb == ("agent", "prompt"):
             if argv[4] == "/exit":
@@ -564,8 +617,69 @@ def self_test():
         spawn(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
         assert teardown(rundir, force=True, run=fake, sleep=nosleep) == 1
         assert set(fake.panes) == {"w1:p1", old}, fake.panes
+        startup_test(repo, Path(t).resolve() / "repo.swarm3", nosleep)
         readiness_test(repo, Path(t).resolve() / "repo.swarm2", nosleep)
     print("self-test ok")
+
+
+def startup_test(repo, rundir, nosleep):
+    """omp kind, add-directory dialog, self-closing notice and a start that herdr reports as not ready."""
+    (rundir / "briefs").mkdir(parents=True)
+    names = ("add", "both", "note", "stays", "late", "omp", "ompro", "ompask")
+    for n in names:
+        (rundir / "briefs" / f"{n}.md").write_text("x\n")
+    fake = FakeHerdr(str(repo))
+
+    def go(name, **kw):
+        fake.agents.clear()  # free wave slots
+        spawn(rundir, "w1:p1", repo, [name], True, run=fake, sleep=nosleep, **kw)
+
+    def sent(verb, name):
+        return [c for c in fake.calls if c[1:4] == ["agent", verb, name]]
+
+    def refused(name, needle, **kw):
+        try:
+            go(name, **kw)
+            raise AssertionError(name)
+        except NotReady as e:
+            assert needle in str(e), e
+        assert not sent("prompt", name) and not sent("send-keys", name)
+
+    fake.startup = "adddir"
+    refused("add", "add-directory trust dialog")
+    spawn(rundir, "w1:p1", repo, ["add"], True, accept_trust=True, run=fake, sleep=nosleep)
+    assert [c[4] for c in sent("send-keys", "add")] == ["down", "enter"] and sent("prompt", "add")
+    fake.startup = "both"
+    go("both", accept_trust=True)
+    assert [c[4] for c in sent("send-keys", "both")] == ["down", "enter"] * 2 and sent("prompt", "both")
+
+    fake.startup, fake.notice_reads = "notice", CLOSING_POLLS - 1
+    go("note")
+    assert sent("prompt", "note") and not sent("send-keys", "note")
+    fake.notice_reads = 1000
+    refused("stays", "is blocked before its first prompt")
+
+    fake.startup, fake.not_ready = "both", True
+    go("late", accept_trust=True)
+    assert sent("prompt", "late")
+    fake.not_ready = False
+
+    fake.startup = None
+    go("omp", kind="omp")
+    go("ompro", kind="omp", model="opus")
+    for name, model in (("omp", "sonnet"), ("ompro", "opus")):
+        argv = sent("start", name)[0]
+        assert argv[argv.index("--kind") + 1] == "omp" and argv[argv.index("--model") + 1] == model
+        assert argv[argv.index("--approval-mode") + 1] == "yolo" and argv[argv.index("--add-dir") + 1] == str(rundir)
+        assert "--disallowedTools" not in argv and sent("prompt", name)
+    ro, rw = (json.loads(omp_overlay(rundir, r).read_text()) for r in (True, False))
+    assert ro["tools"]["approval"] == {t: "deny" for t in ("task", "eval", "edit", "ast_edit")}
+    assert rw["tools"]["approval"] == {t: "deny" for t in ("task", "eval")}
+    matches = [p["match"] for p in rw["bash"]["patterns"]]
+    assert "herdr *" in matches and "git push *" in matches
+    assert OMP_ASKS.search(OMP_APPROVAL) and not OMP_ASKS.search("New: approve or deny tool calls\n> \n")
+    fake.startup = "omp"
+    refused("ompask", "startup dialog", kind="omp", accept_trust=True)
 
 
 def readiness_test(repo, rundir, nosleep):
@@ -674,9 +788,9 @@ def cli(argv):
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--packet", nargs="+")
     g.add_argument("--readonly", nargs="+")
-    s.add_argument("--kind", choices=("claude", "codex"), default="claude")
+    s.add_argument("--kind", choices=("claude", "codex", "omp"), default="claude")
     s.add_argument("--model")
-    s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust dialog without a human look; the folder's hooks, permissions and helpers then apply without asking")
+    s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust and add-directory dialogs without a human look; the folder's hooks, permissions and helpers then apply without asking")
     w = sub.add_parser("watch")
     w.add_argument("--run", required=True)
     w.add_argument("--timeout", type=int, default=2700)

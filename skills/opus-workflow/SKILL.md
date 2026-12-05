@@ -78,11 +78,11 @@ Read [references/herdr.md](references/herdr.md) before the first spawn.
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --packet <name> <name>
 ```
 
-Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers.
+Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers, and `--kind omp` starts omp workers (see [references/herdr.md](references/herdr.md), "omp workers").
 
 Exit 15 means a worker got no prompt: it is at a folder trust dialog or another startup dialog (such as MCP server approval), is blocked or not ready, or exited. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker, or restarts one that exited. Drop names that were already prompted.
 
-`--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
+A notice that says `Closes in <n>s` is waited out. `--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog and its add-directory dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
 
 A read-only worker can still write: it keeps `Write` (for its status file) and the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
 
