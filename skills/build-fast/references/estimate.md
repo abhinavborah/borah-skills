@@ -27,21 +27,38 @@ The numbers below marked "guess" are not measured. Replace them with your own ti
 9. Order steps by risk and value, so the timebox can end at any checkpoint with something that works.
 10. Re-plan at 2 times a step's estimate (guess), at the third identical failure, or when half the time is gone with less than half the steps done.
 11. The timebox is a cap, not a work order. Finishing early is fine.
-12. Split any unit that would take an expert who is new to the code more than about 1 hour (rough difficulty gate, not a time estimate).
+12. A unit is too big if it needs more than about 60 tool calls (guess). Split it.
 13. Keep about 25% of the timebox for the end to end check, fixes and the report (guess). Put the human's review time on top.
 14. Say what will not fit before starting.
 15. Log planned and actual minutes per step with model, harness and effort level. Use that history next time.
 
 ## Estimate block
 
+Call counts and fixed-cost minutes in this example are guesses. Agent min = calls x 20 / 60.
+
 ```text
 Start: 14:02 (clock)  Timebox: 45 min  Ends: 14:47
 Done: <one flow and how to prove it>
 Not building: <non-goals>
-Step             calls  agent min (low-high)  human min
-setup + run      10     3-8                   0
-walking skeleton 25     8-15                  2 (one question)
-one gap          20     7-12                  0
-verify + report  15     8-12                  10 (review)
-Cut first if over: <step>
+Phase    Step                          calls  agent min (low-high)  human min
+Base     setup + run                   9-15   3-5                   0
+Base     fixed: install, server start  -      3                     0
+Base     walking skeleton              24-36  8-12                  0
+Iterate  one gap                       18-27  6-9                   0
+Polish   user-visible path             6-12   2-4                   0
+Verify   verify + report               15-21  5-7                   10 (review)
+Verify   fixed: full test, clean run   -      3                     0
+Phase ends (from the shares): base 14:22, iterate 14:31, polish 14:36, verify 14:47
+Will not fit: a second gap
+Cut first if over: polish
 ```
+
+Arithmetic at the high end:
+
+- Base: 5 + 3 + 12 = 20 min, share 45% of 45 = 20.25.
+- Iterate: 9 min, share 20% = 9.
+- Polish: 4 min, share 10% = 4.5.
+- Verify and report: 7 + 3 = 10 min, share 25% = 11.25.
+- Total: 20 + 9 + 4 + 10 = 43 min, inside 45. Low end: 3 + 3 + 8 + 6 + 2 + 5 + 3 = 30 min.
+- A second gap adds up to 9 min: 43 + 9 = 52, over 45. So it is cut before the start.
+- The 10 min of human review is on the other clock, on top of the timebox (rules 2 and 13).
