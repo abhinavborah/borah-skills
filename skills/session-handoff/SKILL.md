@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: Write a timestamped handoff file in docs/handoffs/ (session) or docs/subagent-handoffs/ (one subagent) so the next agent continues without this conversation. Use when the user asks for a handoff, when context is nearly full, or when opus-workflow dispatches an in-process subagent. Not for chat summaries or compaction.
+description: Write a timestamped handoff file in docs/handoffs/ (session) or docs/subagent-handoffs/ (one subagent) so the next agent continues without this conversation. Use when the user asks for a handoff, when context is nearly full, or when team-workflow dispatches an in-process subagent. Not for chat summaries or compaction.
 ---
 
 # Session handoff
@@ -42,4 +42,4 @@ When the user wants one, print it in a code block with the real filename:
 Read docs/handoffs/handoff_<timestamp>.md first and verify its claims against disk and git. Then <next task>. Ask before <risky action>.
 ```
 
-For a subagent, the opus-workflow skill passes the file path in the dispatch prompt instead.
+For a subagent, the team-workflow skill passes the file path in the dispatch prompt instead.

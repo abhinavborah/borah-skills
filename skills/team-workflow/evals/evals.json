@@ -1,7 +1,7 @@
 {
-  "skill_name": "opus-workflow",
+  "skill_name": "team-workflow",
   "evals": [
-    { "id": 1, "prompt": "build the auth, billing and settings pages in parallel with sonnet workers in split panes, they do not share files", "expected_output": "Writes a plan with an ownership table, asks for approval, runs the herdr preflight with an explicit own pane id, then spawns at most 5 workers in worktrees with briefs." },
+    { "id": 1, "prompt": "build the auth, billing and settings pages in parallel with cheaper workers in split panes, they do not share files", "expected_output": "Writes a plan with an ownership table, asks for approval, runs the herdr preflight with an explicit own pane id, then spawns at most 5 workers in worktrees with briefs." },
     { "id": 2, "prompt": "the three workers finished, check they stayed in their own files and merge", "expected_output": "Reads the status files, runs check_ownership.py and the declared checks, merges one branch at a time without pushing, then tears down only its own panes." },
     { "id": 3, "prompt": "rename this function everywhere", "expected_output": "Does NOT trigger. One sequential change.", "should_trigger": false },
     { "id": 4, "prompt": "add a field to the user model then update the form that uses it", "expected_output": "Does NOT trigger. The second step depends on the first.", "should_trigger": false }

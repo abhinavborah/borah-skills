@@ -155,5 +155,5 @@ if __name__ == "__main__":
     if a.fix:
         fix(root)
     res = check(root, Path(a.home), a.host)
-    print("\n".join(res) or "opus-workflow preflight ok")
+    print("\n".join(res) or "team-workflow preflight ok")
     sys.exit(1 if res else 0)
