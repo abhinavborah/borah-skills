@@ -135,3 +135,10 @@ An independent review of the HackerRank Orchestrate October 2026 project (51 com
 ## Addendum 2026-12-05: opus-workflow second review round
 
 `spawn` reads the screen on every poll, whatever the status, and stops with exit 15 at a folder trust dialog, any other startup dialog (for example MCP server approval), a blocked worker or an agent that exited. Only Claude's trust dialog may be accepted, and only with `--accept-trust`, which also enables hooks and permissions the folder declares. For read-only workers `spawn` records HEAD, branch and stash count, and `teardown` requires them unchanged plus an empty `git status --porcelain`. The orchestrator arms `watch` with the Monitor tool (`python3 -u`, timeout just under the 30 minute Monitor limit, re-arm on exit 13) or a background shell, never by hand polling.
+
+## Addendum 2026-12-05: opus-workflow omp workers and startup dialogs
+
+- `herdr_workers.py spawn --kind omp` starts omp workers. In place of `--disallowedTools` they get a `--config` overlay written to the run dir: `tools.approval` denies `task` and `eval` (plus `edit` and `ast_edit` when read-only), and `bash.patterns` denies `herdr` and `git push`. Codex workers still have only the brief. No live omp worker has run yet.
+- `--accept-trust` also covers Claude's add-directory dialog, with the same pointer check.
+- A startup notice that says `Closes in <n>s` is waited out and never answered.
+- `herdr agent start` failing with `agent_not_ready` is handled as a worker at a startup dialog.

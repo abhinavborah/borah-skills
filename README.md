@@ -52,7 +52,7 @@ Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex wha
 | `research` | Run dated, sourced research. Tests which tools work, falls back when one fails, saves a note. |
 | `project-log` | Record decisions, findings, changes and rejected approaches in `docs/journal/`. |
 | `session-handoff` | Write a timestamped handoff for the next session or for one subagent. |
-| `opus-workflow` | Opus orchestrates Sonnet workers in herdr panes, one git worktree per packet, ownership gate, read-only reviewer. Falls back to in-process subagents. |
+| `opus-workflow` | Opus orchestrates Sonnet workers in herdr panes, one git worktree per packet, ownership gate, read-only reviewer. `--kind codex` or `--kind omp` runs Codex or omp workers. Falls back to in-process subagents. |
 | `spec-interview` | Turn an idea into a testable spec, or stress-test a plan. |
 | `contract-check` | Number the organizer's rules as MUST and SHOULD items, flag conflicts, recheck before submitting. |
 | `eval-harness` | Seeded dev and holdout split, plus a guard against reading gold labels in production code. |
