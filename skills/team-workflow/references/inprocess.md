@@ -22,7 +22,7 @@ The plan and briefs live in the docs home, outside git by default, and are passe
 ## Dispatch
 
 1. For each packet, write a brief with the `session-handoff` skill (subagent kind). Then run the preflight again.
-2. Start independent packets together with the Agent tool, one call each in a single message. Read-only packets run in place with `hack-kit:reviewer` or a plain agent.
+2. Start independent packets together with the Agent tool, one call each in a single message, with the plan's `worker_model` as the model (the reviewer gets `review_model`). Read-only packets run in place with `hack-kit:reviewer` or a plain agent.
 3. Name each subagent after its packet. Record the returned agent ID and time in the brief. Continue or correct a subagent by message instead of starting a new one.
 4. The dispatch prompt gives the brief's absolute path and the packet name only. The agent definition carries the rules.
 5. Wait for task notifications. Do not poll.

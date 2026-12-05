@@ -15,6 +15,10 @@ generated: { by: human:handle, at: 2026-10-24T10:00:00Z }
 
 Dispatch: herdr (or in-process `worktree` / `shared`)
 
+## Models
+- worker_model: <chosen by the user at approval>
+- review_model: <default: same tier as the orchestrator>
+
 ## Boundary contract
 `POST /api/invites/redeem` returns `201 {userId, teamId}`, `409 {code: "invite_used"}`, or `422 {fieldErrors}`.
 
