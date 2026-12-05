@@ -153,3 +153,7 @@ opus-workflow is renamed team-workflow. Older addenda keep the old name.
 - `teardown` confirms Claude's "Background work is running" dialog only when the pointer is on "Exit and stop tasks". omp's `/exit` has no prompt.
 - `teardown` lists "worktree left" only for the workers it was asked about.
 - The startup notice wait tolerates wrapped text and lasts up to 60 polls.
+
+## Addendum 2026-12-05: omp as team-workflow orchestrator
+
+omp can orchestrate inside herdr. It waits with an async `bash` job (`async: true`, `notify`) in place of Claude's Monitor, asks for approval with its `ask` tool (an HTML form, never preselected), and needs no environment fix for workers, because herdr 0.9.5 removes `OMPCODE` and `CLAUDECODE` from new panes. Checked against omp 19.4.4 source and docs and herdr's `pane.rs`; not yet run live. No script change.

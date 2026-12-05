@@ -57,7 +57,7 @@ The ownership table is also a fenced `json ownership` block. It is the ledger th
 
 ## 3. Approve
 
-Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (in Codex, or without that tool, ask in chat and wait). In the same question, ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write the answer into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
+Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (omp: `ask`, see the omp orchestrator section of [references/herdr.md](references/herdr.md); in Codex, or without such a tool, ask in chat and wait). In the same question, ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write the answer into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
 
 Then commit the skeleton: the contract files and the empty module layout every packet builds on. Commit it before any worktree exists, and keep its commit id as the base for the gate.
 
@@ -70,7 +70,7 @@ herdr pane list --workspace "$HERDR_WORKSPACE_ID"
 python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" --root . --herdr --own-pane <pane-id>
 ```
 
-Your pane is the one with this session's title and status `working`. Never use `--current`, and do not trust `$HERDR_PANE_ID`: in background sessions it can point at another session's pane. If two panes match, ask the user.
+Your pane is the one with this session's title and status `working` (run preflight outside an `ask` in omp: during one the pane shows `blocked`). Never use `--current`, and do not trust `$HERDR_PANE_ID`: in background sessions it can point at another session's pane. If two panes match, ask the user.
 
 Exit 3 means herdr dispatch is not possible: take the fallback. Exit 1 means fix the finding first.
 
@@ -107,6 +107,8 @@ python3 -u "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir> 
 `-u` is required: without it the output is buffered and no events arrive. A Monitor lives at most 30 minutes, so `--timeout` stays just under it. Arm it again on exit 13 (timeout). Without the Monitor tool, run the same command with Bash `run_in_background`: you get one notification when `watch` exits. Read the exit code from the `watch exit code` line.
 
 Codex: run the same command in a background shell if the host has one, else in the foreground. Tell the user which one you used.
+
+omp: call `bash` with `async: true`, `notify: "."` and `timeout: 3600`, and the same command with `--timeout 3500`. Then end your turn, or call `wait` if you have nothing else to do. Each output line arrives as a notice and the job result starts your next turn. Arm it again on exit 13. If `bash` has no `async` field (`async.enabled` is off), run it in the foreground with `timeout: 3600` and tell the user.
 
 `watch` prints `<name>: done` when a worker finishes, then one summary line when it exits.
 
@@ -173,3 +175,7 @@ Follow the resume section of [references/herdr.md](references/herdr.md). Never r
 ## Codex
 
 Keep the gate, plan, approval, ledger, preflight, gate scripts and close. Ask for approval in chat. Inside herdr, Codex can be the orchestrator and start Codex workers with `--kind codex`: see the Codex section of [references/herdr.md](references/herdr.md). Without herdr, use the Codex part of [references/inprocess.md](references/inprocess.md).
+
+## omp
+
+omp can be the orchestrator inside herdr: approval with `ask`, waiting with an async `bash` job, workers of any kind. See the omp orchestrator section of [references/herdr.md](references/herdr.md).

@@ -28,6 +28,8 @@ python3 -u "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir> 
 
 Codex: run the same command in a background shell if the host has one, else in the foreground. Tell the user which one you used.
 
+omp: see the omp orchestrator section below.
+
 `watch` prints `<name>: done` when a worker finishes, then one summary line when it exits.
 
 ## Talking to a worker
@@ -73,3 +75,18 @@ A pane that is gone from this workspace is reported as left over (`maybe moved: 
 - State: install `herdr integration install omp` once so herdr gets the state from omp itself. Without it, detection quality is unknown.
 - Readiness: `idle` or `done` and no approval prompt or dialog footer on screen. omp has no known folder trust dialog, and `--accept-trust` answers nothing for it. Finish a first-run setup wizard by hand before spawning.
 - `teardown` sends `/exit`. In omp 19.4.4 `/exit` shuts down without a prompt (read from the binary; `input.confirmExit` covers Ctrl+D only), so nothing is confirmed. If omp does not exit, the pane is kept and reported.
+
+## omp orchestrator
+
+Facts checked against omp 19.4.4 source and docs and herdr 0.9.5 on 2026-12-05. Not yet run live.
+
+- Waiting: `bash` takes `async: true` (returns a job id at once) and `notify: "<regex>"`. Each matching output line reaches the session as a notice while the command runs, and the job result arrives when it ends. Both need `async.enabled`. Run `watch` with `async: true`, `notify: "."`, `timeout: 3600` (the cap) and `--timeout 3500`, then end your turn or call `wait`. Arm it again on exit 13. Notices are batched (200 ms, at most 50 lines, 400 characters per line, then rate limited), which is enough for `watch` output.
+- Approval: `ask` takes one argument, `html`, with one `<form>`. Radio and checkbox groups get an "Other" answer automatically, and `required` is enforced. Example:
+
+```html
+<form><p>Plan: 3 packets, herdr path, review_model X.</p><fieldset><legend>Approve?</legend><label><input type="radio" name="approve" value="yes" required> Approve</label><label><input type="radio" name="approve" value="no"> Do not approve</label></fieldset><label>worker_model <input type="text" name="worker_model" required></label></form>
+```
+
+- Never preselect the approval. Only a `User answers:` result with `approve: yes` counts. A timeout (when the user set `ask.timeout`, it submits the preselected values), a cancel or an interrupt is not approval. Without an interactive UI, stop and ask in your final answer. Do not use `/plan` mode for this gate.
+- `ask` is a discoverable tool, so it may not be in the first tool list. Load it if it is missing.
+- Worker environment: new panes do not inherit the orchestrator's `OMPCODE` or `CLAUDECODE`. herdr removes them from every new pane and sets the pane's own `HERDR_*` values, so the omp integration in workers stays on. Never start a worker as a child of your own `bash` (running `omp` directly): it inherits `OMPCODE=1` and reports no state.
