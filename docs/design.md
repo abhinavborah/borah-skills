@@ -127,3 +127,7 @@ An independent review of the HackerRank Orchestrate October 2026 project (51 com
 ## Addendum 2026-12-05: build-fast
 
 `build-fast` owns the phase order (base, iterate, polish, verify) and the clock for a timeboxed build. It does not own code size (`ponytail` or `lean-build`, if installed), throwaway design experiments (`prototype`), scope interviews (`spec-interview`) or demo polish (`demo-pitch`). Estimates are in agent minutes, counted by steps and checked against `date`, because model forecasts of run time are poor ([AgentTime](https://arxiv.org/html/2610.09944v1), 2026-10). The per-call time, per-step ranges, 2x re-plan trigger, 25% verify reserve and phase split are unmeasured guesses. A checkpoint script was not added: reading the clock is enough.
+
+## Addendum 2026-12-05: opus-workflow review fixes
+
+`spawn` checks that a worker is ready before the first prompt. It stops with exit 15 at a folder trust dialog or a blocked worker. `--accept-trust` (opt-in) accepts Claude's trust dialog without a human look. Read-only workers can still write (the `Write` tool and the shell), so the orchestrator requires an empty `git status --porcelain` after them. The gate does not see commits a read-only worker made.
