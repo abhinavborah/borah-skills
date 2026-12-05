@@ -286,9 +286,13 @@ def watch(rundir, names=None, timeout=2700, interval=30, idle_polls=6, run=sh, s
     names = names or [n for n, w in state["workers"].items() if not w.get("closed")]
     if not names:
         raise Fail("no workers to watch")
-    end, idle, gone = clock() + timeout, {}, {}
+    end, idle, gone, done = clock() + timeout, {}, {}, set()
     while True:
         texts = {n: (p.read_text() if (p := rundir / "status" / f"{n}.md").exists() else "") for n in names}
+        for n in names:
+            if n not in done and DONE.search(texts[n]):
+                done.add(n)
+                print(f"{n}: done", flush=True)
         stalled = [f"{n}: {m.group(0)}" for n, t in texts.items() if (m := STALLED.search(t))]
         if stalled:
             return 10, "STALLED " + "; ".join(stalled)
@@ -525,7 +529,11 @@ def self_test():
         assert teardown(rundir, run=fake, sleep=nosleep) == 1, "web is still working"
         assert set(fake.panes) == {"w1:p1", "w1:p3"}, fake.panes
         (rundir / "status" / "web.md").write_text("STATUS: DONE\n")
-        assert watch(rundir, run=fake, sleep=nosleep)[0] == 0
+        events, late = io.StringIO(), rundir / "status" / "web.md"
+        late.write_text("working\n")
+        with contextlib.redirect_stdout(events):
+            assert watch(rundir, names, run=fake, sleep=lambda s: late.write_text("STATUS: DONE\n"), clock=lambda: 0) == (0, "ALL DONE 3/3")
+        assert events.getvalue().splitlines() == ["api: done", "review: done", "web: done"], events.getvalue()
         assert teardown(rundir, run=fake, sleep=nosleep) == 0
         assert set(fake.panes) == {"w1:p1"} and not fake.agents
 
