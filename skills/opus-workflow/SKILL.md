@@ -80,19 +80,27 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --f
 
 Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers.
 
-Exit 15 means a worker is at a folder trust dialog or otherwise not ready, and got no prompt. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker. Drop names that were already prompted.
+Exit 15 means a worker got no prompt: it is at a folder trust dialog or another startup dialog (such as MCP server approval), is blocked or not ready, or exited. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker, or restarts one that exited. Drop names that were already prompted.
 
-`--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog itself. This grants folder trust without a human look, so add it only when the user agreed.
+`--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
 
-A read-only worker can still write: it keeps `Write` (for its status file) and the shell. After it finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths.
+A read-only worker can still write: it keeps `Write` (for its status file) and the shell. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
 
 ## 6. Wait
 
-Start the watcher as a background command and do not poll by hand:
+Arm the watcher right after the spawn. Never poll by hand or sleep in a loop in the main session.
+
+Claude Code: use the Monitor tool with `timeout_ms` 1800000. Each output line is one event, and the monitor ends when `watch` exits. Command:
 
 ```shell
-python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir>
+python3 -u "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir> --timeout 1750 --interval 30 <names> 2>&1; echo "watch exit code $?"
 ```
+
+`-u` is required: without it the output is buffered and no events arrive. A Monitor lives at most 30 minutes, so `--timeout` stays just under it. Arm it again on exit 13 (timeout). Without the Monitor tool, run the same command with Bash `run_in_background`: you get one notification when `watch` exits. Read the exit code from the `watch exit code` line.
+
+Codex: run the same command in a background shell if the host has one, else in the foreground. Tell the user which one you used.
+
+`watch` prints `<name>: done` when a worker finishes, then one summary line when it exits.
 
 | Exit | Meaning | Do |
 |---|---|---|
@@ -138,7 +146,7 @@ After the merges, tear down the finished writers (`teardown --run <run-dir> <nam
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model opus
 ```
 
-Watch it the same way. Its tool limits remove `Edit` and `NotebookEdit` only: `Write` and the shell can both write. When it finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths. Verify each finding before you fix it.
+Watch it the same way. Its tool limits remove `Edit` and `NotebookEdit` only: `Write` and the shell can both write. When `watch` exits 0, run `teardown --run <run-dir> review` before any fix or commit. It runs the read-only gate from step 5: if it reports `read-only gate failed`, stop and report. Verify each finding before you fix it.
 
 ## 10. Teardown and close
 

@@ -21,7 +21,7 @@ The numbers below marked "guess" are not measured. Replace them with your own ti
 6. Starting ranges per step (guess, replace after step 1):
    - one small edit with a check: 1 to 3 minutes
    - one feature across a few files with tests: 5 to 15 minutes
-   - unfamiliar setup, new service or unclear bug: 15 to 60 minutes, with a hard cap
+   - unfamiliar setup, new service or unclear bug: 15 to 20 minutes of calls, with a hard cap. A step over about 60 calls (20 minutes at rule 4's rate) must be split (rule 12). A step may run longer only when most of its time is a fixed cost such as install or build (rule 5).
 7. Give a range and plan with the high end.
 8. After step 1, compute actual / planned and apply it to the remaining steps. Repeat at each checkpoint.
 9. Order steps by risk and value, so the timebox can end at any checkpoint with something that works.

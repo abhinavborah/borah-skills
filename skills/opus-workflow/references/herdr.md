@@ -9,10 +9,26 @@ Facts about the installed herdr come from `herdr agent` and `herdr pane` (runnin
 3. Splits a pane: your pane once to the right, then the first worker to the right (two columns), then downward. Splits run one at a time, because concurrent splits race.
 4. Records the pane in `state.json`.
 5. Waits 3 s, then starts the agent, retrying up to 20 times on `agent_pane_busy`.
-6. Checks readiness before any prompt: polls `herdr agent get <name>` every 1 s, at most 30 times, until `idle`, `done` or `blocked`, then reads the visible screen. herdr can report the folder trust dialog as `idle`, so the screen is read in every case. A trust dialog (without `--accept-trust`) or a `blocked` worker stops `spawn` with exit 15 and no prompt.
+6. Checks readiness before any prompt: polls `herdr agent get <name>` every 1 s, at most 30 times, and reads the visible screen on every poll, whatever the status, because herdr can misread a dialog. The worker is ready when the status is `idle` or `done` and the screen shows no dialog. For Claude, a screen is a dialog when it has a choice pointer, a dialog footer or an approval question, and no input prompt box (a `❯` line between the last two horizontal rules). Codex screens get only the trust text and status checks. A trust dialog (without `--accept-trust`), any other dialog, a `blocked` worker or an exited agent stops `spawn` with exit 15 and no prompt.
 7. Sends the first prompt: the swarm teammate sentence, the leaf rule, "the plan is approved", the pre-approved write paths, and the brief path. The brief itself is never pasted into the prompt.
 
-Claude workers run with the chosen model, permission mode `auto`, the run dir added as a writable directory, and these tools denied: `Agent`, `Workflow`, `herdr` commands, `git push`. Read-only workers also lose `Edit` and `NotebookEdit`. They are not read-only: `Write` (needed for the status file) and the shell can both write. After one finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths.
+Claude workers run with the chosen model, permission mode `auto`, the run dir added as a writable directory, and these tools denied: `Agent`, `Workflow`, `herdr` commands, `git push`. Read-only workers also lose `Edit` and `NotebookEdit`. They are not read-only: `Write` (needed for the status file) and the shell can both write. `spawn` records `HEAD`, the branch and the stash count of the repo in `state.json`. `teardown` of that worker requires the same three values and an empty `git -C <repo> status --porcelain` (status files live outside the repo). Run `teardown --run <run-dir> <name>` as soon as `watch` exits 0, before you merge or commit anything. If it reports `read-only gate failed`, stop and report what changed. Your own commits in the repo while a read-only worker runs also fail its gate, so make them before its spawn or after its teardown.
+
+## Arming the watcher
+
+Arm the watcher right after the spawn. Never poll by hand or sleep in a loop in the main session.
+
+Claude Code: use the Monitor tool with `timeout_ms` 1800000. Each output line is one event, and the monitor ends when `watch` exits. Command:
+
+```shell
+python3 -u "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir> --timeout 1750 --interval 30 <names> 2>&1; echo "watch exit code $?"
+```
+
+`-u` is required: without it the output is buffered and no events arrive. A Monitor lives at most 30 minutes, so `--timeout` stays just under it. Arm it again on exit 13 (timeout). Without the Monitor tool, run the same command with Bash `run_in_background`: you get one notification when `watch` exits. Read the exit code from the `watch exit code` line.
+
+Codex: run the same command in a background shell if the host has one, else in the foreground. Tell the user which one you used.
+
+`watch` prints `<name>: done` when a worker finishes, then one summary line when it exits.
 
 ## Talking to a worker
 
@@ -21,12 +37,12 @@ Claude workers run with the chosen model, permission mode `auto`, the run dir ad
 - Read a busy worker with `herdr agent read <name> --source visible`. A `--lines` read fails while the agent works.
 - Text in a worker's input box can be an autosuggestion. It is not a user prompt and nobody typed it.
 - `PROMPT UNCONFIRMED` from `spawn`: read the pane first. Resend only if the prompt is not there, or the worker runs it twice.
-- A new worktree can raise a folder trust dialog. By default `spawn` stops: ask the user to answer it in the pane, then run the same `spawn` again, which continues that worker. With `--accept-trust` (opt-in, only when the user agreed) `spawn` selects "Yes, I trust this folder", checks the pointer is on it, and presses Enter. This grants folder trust without a human look. The dialog starts on "No, exit", so never send a bare Enter by hand either. The text match is for Claude Code, not Codex.
+- A new worktree can raise a folder trust dialog. By default `spawn` stops: ask the user to answer it in the pane, then run the same `spawn` again, which continues that worker. With `--accept-trust` (opt-in, only when the user agreed) `spawn` selects "Yes, I trust this folder", checks the pointer is on it, and presses Enter. This grants folder trust without a human look. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. The dialog starts on "No, exit", so never send a bare Enter by hand either. The text match is for Claude Code, not Codex.
 - After a worker is unblocked, its `STALLED:` line must be removed from the status file, or `watch` reports it again.
 
 ## Teardown rules
 
-`teardown` closes a pane only when `state.json` says this run created it, no other agent occupies it, and its directory still matches. It never closes your pane. A pane left by a respawn or a failed start is reported, and you close it by hand. Tear down finished workers before the next wave. A worker that is still working or blocked is kept unless you pass `--force`, and `--force` needs the user's yes.
+A pane that is gone from this workspace is reported as left over (`maybe moved: <old id>`) and is not marked closed: look for it in other workspaces. `teardown` closes a pane only when `state.json` says this run created it, no other agent occupies it, and its directory still matches. It never closes your pane. A pane left by a respawn or a failed start is reported, and you close it by hand. Tear down finished workers before the next wave. A worker that is still working or blocked is kept unless you pass `--force`, and `--force` needs the user's yes.
 
 ## Resume
 
