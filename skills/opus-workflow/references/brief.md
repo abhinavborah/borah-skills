@@ -47,6 +47,8 @@ Write it only after the checks ran. If they failed, say so in the report.
 
 ## Reviewer
 
+Workers cannot run `herdr` commands. If the review needs herdr help text, run it yourself and paste it into the brief.
+
 ```markdown
 # review
 

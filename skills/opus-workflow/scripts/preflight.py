@@ -7,7 +7,7 @@ Usage: preflight.py [--root DIR] [--fix] [--home DIR] [--host claude|codex]
 
 Checks:
   repo      a git repository with at least one commit
-  clean     no uncommitted changes, so the plan and briefs are committed
+  clean     no uncommitted changes, so the skeleton (and an in-repo plan) is committed
   baseRef   worktree.baseRef is "head". By default a subagent worktree branches from the
             default branch on the remote, and would miss every unpushed commit.
 --fix writes worktree.baseRef = "head" into <root>/.claude/settings.json (tool config, so ask first).
@@ -53,7 +53,7 @@ def check(root, home, host="claude"):
         return ["repo: not a git repository with a commit"]
     dirty = git(root, "status", "--porcelain", "--", ".", ":(exclude).claude")[1]
     if dirty:
-        out.append("clean: uncommitted changes; commit the plan and briefs first so worktrees contain them:\n  " + dirty.replace("\n", "\n  "))
+        out.append("clean: uncommitted changes; commit the skeleton (and the plan, if the docs home is in the repo) so worktrees contain them:\n  " + dirty.replace("\n", "\n  "))
     has_remote = bool(git(root, "remote")[1])
     if host == "claude" and base_ref(root, home) != "head" and has_remote:
         out.append('baseRef: worktree.baseRef is not "head"; subagent worktrees would branch from the remote default branch and miss unpushed work. Run with --fix.')
