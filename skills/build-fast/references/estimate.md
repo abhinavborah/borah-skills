@@ -48,7 +48,7 @@ Iterate  one gap                       18-27  6-9                   0
 Polish   user-visible path             6-12   2-4                   0
 Verify   verify + report               15-21  5-7                   10 (review)
 Verify   fixed: full test, clean run   -      3                     0
-Phase ends: base 14:22, iterate 14:31, polish 14:36, verify 14:47
+Phase ends (from the shares): base 14:22, iterate 14:31, polish 14:36, verify 14:47
 Will not fit: a second gap
 Cut first if over: polish
 ```
