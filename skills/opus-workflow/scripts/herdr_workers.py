@@ -21,6 +21,8 @@ teardown exit codes: 0 clean, 1 something is left over.
 Pane ids are always explicit, because the inherited current-pane variable can be stale.
 """
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -104,6 +106,18 @@ def worktree(run, repo, name, base):
         return path
     must(run, ["git", "-C", str(repo), "worktree", "add", str(path), "-b", name, base])
     return path
+
+
+def repo_state(run, repo):
+    git = lambda *args: must(run, ["git", "-C", str(repo), *args]).strip()
+    return {"HEAD": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "stash count": len(git("stash", "list").splitlines())}
+
+
+def repo_changes(run, repo, before):
+    now = repo_state(run, repo)
+    changed = [f"{key} was {before[key]}, now {now[key]}" for key in before if now[key] != before[key]]
+    dirty = must(run, ["git", "-C", str(repo), "status", "--porcelain"]).strip()
+    return changed + ([f"uncommitted: {', '.join(dirty.splitlines()[:5])}"] if dirty else [])
 
 
 def agent_args(kind, model, rundir, readonly):
@@ -245,6 +259,8 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
                 raise Fail(f"{MAX_LIVE} workers are already running; tear down finished workers first")
             cwd = Path(repo).resolve() if readonly else worktree(run, repo, name, base)
             is_readonly = readonly
+            # keep the first record of a worker that was never gated, so a respawn cannot hide its changes
+            before = (w or {}).get("repo_before") or (repo_state(run, cwd) if readonly else None)
             status = rundir / "status" / f"{name}.md"
             if status.exists():  # keep the partial report of an earlier attempt, but do not read it as current
                 status.replace(status.with_suffix(".prev.md"))
@@ -253,6 +269,8 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
             pane = herdr_json(run, "pane", "split", target, "--direction", direction, "--cwd", str(cwd), "--no-focus")["pane"]["pane_id"]
             state["panes"].append(pane)
             w = state["workers"][name] = {"pane": pane, "cwd": str(cwd), "kind": kind, "readonly": readonly, "branch": None if readonly else name, "prompted": False}
+            if before:
+                w["repo_before"] = before
             save(rundir, state)  # before the start, so a failed start still leaves a pane teardown knows about
             start_agent(run, sleep, name, kind, pane, agent_args(kind, model, rundir, readonly))
         wait_ready(run, sleep, name, pane, cwd, accept_trust, w["kind"])
@@ -313,14 +331,28 @@ def teardown(rundir, names=None, force=False, run=sh, sleep=time.sleep):
     if unknown:
         raise Fail(f"not spawned by this run: {' '.join(unknown)}")
     left = []
+
+    def gate(name, w):
+        """Check once, after the agent is gone, that a read-only worker left the repo as it found it."""
+        if "repo_before" in w and "repo_changes" not in w:
+            w["repo_changes"] = repo_changes(run, w["cwd"], w["repo_before"])
+            save(rundir, state)
+        if w.get("repo_changes"):
+            left.append(f"{name}: read-only gate failed, stop and report: {'; '.join(w['repo_changes'])} (all worktrees share one stash stack)")
+
     for name in chosen:
         w = state["workers"][name]
         if w.get("closed"):
+            gate(name, w)  # reports the stored result again
             continue
         pane = w["pane"]
         listed = agents(run)
-        if pane not in panes(run) and any(a.get("name") == name for a in listed):  # moved panes get a new id
-            left.append(f"{name}: pane {pane} is not in this workspace but the agent still runs, not closed")
+        if pane not in panes(run):  # a moved pane gets a new id, so it may still be open elsewhere
+            if any(a.get("name") == name for a in listed):
+                left.append(f"{name}: pane {pane} is not in this workspace but the agent still runs, not closed")
+            else:
+                gate(name, w)
+                left.append(f"{name}: left over, maybe moved: {pane}")
             continue
         agent = next((a for a in listed if a.get("pane_id") == pane), None)
         if agent and agent.get("name") != name:
@@ -341,6 +373,7 @@ def teardown(rundir, names=None, force=False, run=sh, sleep=time.sleep):
                 if not force:
                     left.append(f"{name}: did not exit, pane {pane} kept")
                     continue
+        gate(name, w)
         info = panes(run).get(pane)
         if info and pane != state["own_pane"]:
             if not same_dir(info.get("cwd"), w["cwd"]):
@@ -586,6 +619,35 @@ def readiness_test(repo, rundir, nosleep):
     fake.agents["ok"]["pane_id"] = "w2:p1"
     assert teardown(rundir, ["ok"], run=fake, sleep=nosleep) == 1
     assert "ok" in fake.agents and not load(rundir)["workers"]["ok"].get("closed")
+
+    del fake.agents["ok"]  # moved, then the agent exited
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert teardown(rundir, ["ok"], run=fake, sleep=nosleep) == 1
+    assert f"ok: left over, maybe moved: {pane}" in out.getvalue() and "ok: closed" not in out.getvalue()
+    assert not load(rundir)["workers"]["ok"].get("closed")
+
+    # read-only gate; keep this last, it moves the temp repo's HEAD and branch
+    def down(name):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = teardown(rundir, [name], run=fake, sleep=nosleep)
+        return code, out.getvalue()
+
+    def git(*args):
+        must(sh, ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args])
+
+    assert down("yes")[0] == 0
+    git("commit", "-q", "--allow-empty", "-m", "worker commit")
+    git("switch", "-q", "-c", "elsewhere")
+    (repo / "stray").write_text("x\n")
+    git("stash", "push", "-q", "-u")
+    (repo / "dirty").write_text("x\n")
+    code, text = down("no")
+    assert code == 1 and all(k in text for k in ("HEAD was", "branch was", "stash count was 0, now 1", "dirty")), text
+    (repo / "dirty").unlink()
+    assert down("no")[0] == 1, "the stored result is reported again"
+    assert down("yes")[0] == 0, "a passed gate is not recomputed"
 
 
 def cli(argv):
