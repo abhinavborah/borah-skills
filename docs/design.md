@@ -131,3 +131,7 @@ An independent review of the HackerRank Orchestrate October 2026 project (51 com
 ## Addendum 2026-12-05: opus-workflow review fixes
 
 `spawn` checks that a worker is ready before the first prompt. It stops with exit 15 at a folder trust dialog or a blocked worker. `--accept-trust` (opt-in) accepts Claude's trust dialog without a human look. Read-only workers can still write (the `Write` tool and the shell), so the orchestrator requires an empty `git status --porcelain` after them. The gate does not see commits a read-only worker made.
+
+## Addendum 2026-12-05: opus-workflow second review round
+
+`spawn` reads the screen on every poll, whatever the status, and stops with exit 15 at a folder trust dialog, any other startup dialog (for example MCP server approval), a blocked worker or an agent that exited. Only Claude's trust dialog may be accepted, and only with `--accept-trust`, which also enables hooks and permissions the folder declares. For read-only workers `spawn` records HEAD, branch and stash count, and `teardown` requires them unchanged plus an empty `git status --porcelain`. The orchestrator arms `watch` with the Monitor tool (`python3 -u`, timeout just under the 30 minute Monitor limit, re-arm on exit 13) or a background shell, never by hand polling.
