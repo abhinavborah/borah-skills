@@ -57,7 +57,7 @@ The ownership table is also a fenced `json ownership` block. It is the ledger th
 
 ## 3. Approve
 
-Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (omp: `ask`, see the omp orchestrator section of [references/herdr.md](references/herdr.md); in Codex, or without such a tool, ask in chat and wait). In the same question, ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write the answer into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
+Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (omp: `ask`, see the omp orchestrator section of [references/herdr.md](references/herdr.md); in Codex, or without such a tool, ask in chat and wait). In the same question, ask how many workers to run in parallel, and preselect your recommendation with its reason: the packets that can start without waiting, capped at 5, or fewer when the ownership table leaves little real parallelism. Also ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write both answers into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
 
 Then commit the skeleton: the contract files and the empty module layout every packet builds on. Commit it before any worktree exists, and keep its commit id as the base for the gate.
 

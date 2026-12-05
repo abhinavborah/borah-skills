@@ -18,6 +18,7 @@ Dispatch: herdr (or in-process `worktree` / `shared`)
 ## Models
 - worker_model: <chosen by the user at approval>
 - review_model: <default: same tier as the orchestrator>
+- parallel_workers: <chosen by the user at approval; recommended: the packets that can start now, capped at 5>
 
 ## Boundary contract
 `POST /api/invites/redeem` returns `201 {userId, teamId}`, `409 {code: "invite_used"}`, or `422 {fieldErrors}`.

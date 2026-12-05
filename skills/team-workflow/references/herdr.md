@@ -66,7 +66,7 @@ A pane that is gone from this workspace is reported as left over (`maybe moved: 
 
 ## omp workers
 
-`--kind omp` runs the `omp` executable, so it must be on PATH. Flags were read from omp 19.4.4 help, docs and binary strings. No live omp worker has run under this script.
+`--kind omp` runs the `omp` executable, so it must be on PATH. Flags were read from omp 19.4.4 help, docs and binary strings. Verified 2026-12-05: one live read-only omp worker ran through spawn, watch and teardown with exit 0 and a clean teardown.
 
 An omp-orchestrated run passes `--kind omp` on every spawn, reviewer included: `spawn` defaults to `--kind claude`, so an omitted flag silently starts Claude workers, which is a dispatch bug, not a valid variant.
 
@@ -87,7 +87,7 @@ Facts checked against omp 19.4.4 source and docs and herdr 0.9.5 on 2026-12-05. 
 - Approval: `ask` takes one argument, `html`, with one `<form>`. Radio and checkbox groups get an "Other" answer automatically, and `required` is enforced. Example:
 
 ```html
-<form><p>Plan: 3 packets, herdr path, review_model X.</p><fieldset><legend>Approve?</legend><label><input type="radio" name="approve" value="yes" required> Approve</label><label><input type="radio" name="approve" value="no"> Do not approve</label></fieldset><label>worker_model <input type="text" name="worker_model" required></label></form>
+<form><p>Plan: 3 packets, herdr path, review_model X.</p><fieldset><legend>Approve?</legend><label><input type="radio" name="approve" value="yes" required> Approve</label><label><input type="radio" name="approve" value="no"> Do not approve</label></fieldset><label>parallel workers <input type="number" name="workers" value="3" min="1" max="5"> recommended 3: every packet can start now</label><label>worker_model <input type="text" name="worker_model" required></label></form>
 ```
 
 - Never preselect the approval. Only a `User answers:` result with `approve: yes` counts. A timeout (when the user set `ask.timeout`, it submits the preselected values), a cancel or an interrupt is not approval. Without an interactive UI, stop and ask in your final answer. Do not use `/plan` mode for this gate.
