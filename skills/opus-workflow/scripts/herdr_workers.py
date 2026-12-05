@@ -12,12 +12,14 @@ DIR (the run dir) holds briefs/NAME.md, status/NAME.md and state.json. Keep it o
 --packet makes a git worktree <main repo>.NAME on branch NAME and starts the worker there.
 --readonly starts the worker in the repo itself (reviewer, research).
 Before the first prompt, spawn checks that the worker is ready and not at a dialog. --accept-trust lets it
-answer Claude's folder trust dialog, which trusts that folder without a human look.
-spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust dialog or blocked), not prompted. Rerun spawn
-with the same name to continue it.
+answer Claude's folder trust dialog, which trusts that folder without a human look and enables the hooks,
+permissions and helpers it declares. No other dialog is answered.
+spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust or other dialog, blocked, or exited), not prompted.
+Rerun spawn with the same name.
 watch exit codes: 0 all done, 10 stalled, 11 blocked, 12 agent gone, 13 timeout, 14 idle without done,
 1 or 2 script error (read stderr).
-teardown exit codes: 0 clean, 1 something is left over.
+teardown exit codes: 0 clean, 1 something is left over, including a read-only worker after which the repo's
+HEAD, branch, stash count or clean state differ from what spawn recorded.
 Pane ids are always explicit, because the inherited current-pane variable can be stale.
 """
 import argparse
@@ -671,7 +673,7 @@ def cli(argv):
     g.add_argument("--readonly", nargs="+")
     s.add_argument("--kind", choices=("claude", "codex"), default="claude")
     s.add_argument("--model")
-    s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust dialog without a human look")
+    s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust dialog without a human look; the folder's hooks, permissions and helpers then apply without asking")
     w = sub.add_parser("watch")
     w.add_argument("--run", required=True)
     w.add_argument("--timeout", type=int, default=2700)
