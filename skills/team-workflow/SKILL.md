@@ -86,7 +86,7 @@ Read [references/herdr.md](references/herdr.md) before the first spawn.
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --model <worker_model> --packet <name> <name>
 ```
 
-Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. Every spawn needs `--model`, also a respawn: take it from the plan. `--kind codex` starts Codex workers, and `--kind omp` starts omp workers (see [references/herdr.md](references/herdr.md), "omp workers").
+Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. Every spawn needs `--model`, also a respawn: take it from the plan. `--kind codex` starts Codex workers, and `--kind omp` starts omp workers (see [references/herdr.md](references/herdr.md), "omp workers"). The orchestrator's host sets the kind: an omp orchestrator starts every worker, reviewer included, with `--kind omp`, because `spawn` defaults to `--kind claude`. Never mix hosts in one run.
 
 Exit 15 means a worker got no prompt: it is at a folder trust dialog or another startup dialog (such as MCP server approval), is blocked or not ready, or exited. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker, or restarts one that exited. Drop names that were already prompted.
 
@@ -178,4 +178,4 @@ Keep the gate, plan, approval, ledger, preflight, gate scripts and close. Ask fo
 
 ## omp
 
-omp can be the orchestrator inside herdr: approval with `ask`, waiting with an async `bash` job, workers of any kind. See the omp orchestrator section of [references/herdr.md](references/herdr.md).
+omp can be the orchestrator inside herdr: approval with `ask`, waiting with an async `bash` job, and omp workers started with `--kind omp`, never Claude workers. See the omp orchestrator section of [references/herdr.md](references/herdr.md).

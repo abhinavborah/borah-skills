@@ -68,6 +68,8 @@ A pane that is gone from this workspace is reported as left over (`maybe moved: 
 
 `--kind omp` runs the `omp` executable, so it must be on PATH. Flags were read from omp 19.4.4 help, docs and binary strings. No live omp worker has run under this script.
 
+An omp-orchestrated run passes `--kind omp` on every spawn, reviewer included: `spawn` defaults to `--kind claude`, so an omitted flag silently starts Claude workers, which is a dispatch bug, not a valid variant.
+
 - Start: `--model` (required; a model id such as `anthropic/<id>`, or a role such as `@smol`; a bare name is a fuzzy match), `--approval-mode yolo`, `--config <run-dir>/omp-worker.yml` (or `omp-readonly.yml`), `--add-dir <run-dir>`. The first prompt is the same as for Claude.
 - Enforced by the overlay: `tools.approval` denies `task` and `eval` (`eval` can reach a shell around the command rules). Read-only workers also lose `edit`, `ast_edit` and `write`, and their first prompt tells them to write the status file with the shell. omp 19.4.4 has no notebook tool. `bash.patterns` denies `herdr` and `git push`.
 - Enforced only by the brief: the write paths, and no push or herdr through another form (a script, `sh -c`, a full path to the binary). MCP tools are not restricted. `bash` can still write in a read-only worker, so the `teardown` gate is the check. Check the branch and remote after the run.
@@ -78,8 +80,9 @@ A pane that is gone from this workspace is reported as left over (`maybe moved: 
 
 ## omp orchestrator
 
-Facts checked against omp 19.4.4 source and docs and herdr 0.9.5 on 2026-12-05. Not yet run live.
+Facts checked against omp 19.4.4 source and docs and herdr 0.9.5 on 2026-12-05. Not yet run live. Updated 2026-12-05: one live read-only spawn ran under this orchestrator.
 
+- Workers are omp: pass `--kind omp` on every `spawn`, reviewer included. `spawn` defaults to `--kind claude`, so an omitted flag starts Claude workers under an omp orchestrator. That is a dispatch bug: the orchestrator's host and every worker share one agent kind.
 - Waiting: `bash` takes `async: true` (returns a job id at once) and `notify: "<regex>"`. Each matching output line reaches the session as a notice while the command runs, and the job result arrives when it ends. Both need `async.enabled`. Run `watch` with `async: true`, `notify: "."`, `timeout: 3600` (the cap) and `--timeout 3500`, then end your turn or call `wait`. Arm it again on exit 13. Notices are batched (200 ms, at most 50 lines, 400 characters per line, then rate limited), which is enough for `watch` output.
 - Approval: `ask` takes one argument, `html`, with one `<form>`. Radio and checkbox groups get an "Other" answer automatically, and `required` is enforced. Example:
 
