@@ -45,7 +45,7 @@ If not, say so and work sequentially.
 
 Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides the boundary contract, the ownership table, shared files, checks, dispatch path and release boundary.
 
-The ownership table is also a fenced `json ownership` block. It is the ledger the gate reads, and the only source of ownership. A scope change goes through you: edit the ledger before the worker continues. Never widen a worker's scope by message.
+The ownership table is also a fenced `json ownership` block. It is the ledger the gate reads, and the only source of ownership. A scope change goes through you: edit the ledger and commit it before the worker continues. Never widen a worker's scope by message.
 
 ## 3. Approve
 
@@ -72,13 +72,19 @@ Read [references/herdr.md](references/herdr.md) before the first spawn.
 
 1. Make the run dir `<repo>.swarm/run_<timestamp>/` next to the repo, outside git. It is the ledger: briefs, status files, `state.json`, your findings. Note the plan path and base commit in `findings.md` there.
 2. Write `briefs/<packet>.md` per worker from [references/brief.md](references/brief.md).
-3. Spawn. The script makes each worktree, splits a pane, starts the worker, retries a busy pane and sends the first prompt, one worker at a time:
+3. Spawn. The script makes each worktree, splits a pane, starts the worker, retries a busy pane, checks that the worker is ready and sends the first prompt, one worker at a time:
 
 ```shell
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --packet <name> <name>
 ```
 
 Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. `--model` changes the model. `--kind codex` starts Codex workers.
+
+Exit 15 means a worker is at a folder trust dialog or otherwise not ready, and got no prompt. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker. Drop names that were already prompted.
+
+`--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog itself. This grants folder trust without a human look, so add it only when the user agreed.
+
+A read-only worker can still write: it keeps `Write` (for its status file) and the shell. After it finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths.
 
 ## 6. Wait
 
@@ -96,6 +102,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" watch --run <run-dir>
 | 12 | a worker is gone | respawn it with the same name; the worktree and old report are kept |
 | 13 | timeout | check each worker, then watch again |
 | 14 | idle without done | nudge once; if it happens again, treat as stalled |
+| 1/2 | script error | read stderr |
 
 ## 7. Collect and gate
 
@@ -131,7 +138,7 @@ After the merges, tear down the finished writers (`teardown --run <run-dir> <nam
 python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model opus
 ```
 
-Watch it the same way. Its tool limits block edits but not shell writes, so check `git status` when it finishes. Verify each finding before you fix it.
+Watch it the same way. Its tool limits remove `Edit` and `NotebookEdit` only: `Write` and the shell can both write. When it finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths. Verify each finding before you fix it.
 
 ## 10. Teardown and close
 

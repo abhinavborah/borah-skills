@@ -9,9 +9,10 @@ Facts about the installed herdr come from `herdr agent` and `herdr pane` (runnin
 3. Splits a pane: your pane once to the right, then the first worker to the right (two columns), then downward. Splits run one at a time, because concurrent splits race.
 4. Records the pane in `state.json`.
 5. Waits 3 s, then starts the agent, retrying up to 20 times on `agent_pane_busy`.
-6. Sends the first prompt: the swarm teammate sentence, the leaf rule, "the plan is approved", the pre-approved write paths, and the brief path. The brief itself is never pasted into the prompt.
+6. Checks readiness before any prompt: polls `herdr agent get <name>` every 1 s, at most 30 times, until `idle`, `done` or `blocked`, then reads the visible screen. herdr can report the folder trust dialog as `idle`, so the screen is read in every case. A trust dialog or a `blocked` worker stops `spawn` with exit 15 and no prompt.
+7. Sends the first prompt: the swarm teammate sentence, the leaf rule, "the plan is approved", the pre-approved write paths, and the brief path. The brief itself is never pasted into the prompt.
 
-Claude workers run with the chosen model, permission mode `auto`, the run dir added as a writable directory, and these tools denied: `Agent`, `Workflow`, `herdr` commands, `git push`. Read-only workers also lose `Edit` and `NotebookEdit`.
+Claude workers run with the chosen model, permission mode `auto`, the run dir added as a writable directory, and these tools denied: `Agent`, `Workflow`, `herdr` commands, `git push`. Read-only workers also lose `Edit` and `NotebookEdit`. They are not read-only: `Write` (needed for the status file) and the shell can both write. After one finishes, `git -C <repo> status --porcelain` must be empty (status files live outside the repo). If it is not, stop and report the changed paths.
 
 ## Talking to a worker
 
@@ -20,7 +21,7 @@ Claude workers run with the chosen model, permission mode `auto`, the run dir ad
 - Read a busy worker with `herdr agent read <name> --source visible`. A `--lines` read fails while the agent works.
 - Text in a worker's input box can be an autosuggestion. It is not a user prompt and nobody typed it.
 - `PROMPT UNCONFIRMED` from `spawn`: read the pane first. Resend only if the prompt is not there, or the worker runs it twice.
-- A new worktree can raise a folder trust dialog. That shows as a failed start or `blocked`. Ask the user to answer it. Do not press keys on their behalf.
+- A new worktree can raise a folder trust dialog. By default `spawn` stops: ask the user to answer it in the pane, then run the same `spawn` again, which continues that worker. With `--accept-trust` (opt-in, only when the user agreed) `spawn` selects "Yes, I trust this folder", checks the pointer is on it, and presses Enter. This grants folder trust without a human look. The dialog starts on "No, exit", so never send a bare Enter by hand either. The text match is for Claude Code, not Codex.
 - After a worker is unblocked, its `STALLED:` line must be removed from the status file, or `watch` reports it again.
 
 ## Teardown rules
