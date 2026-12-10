@@ -39,7 +39,7 @@ omp: see the omp orchestrator section below.
 - Read a busy worker with `herdr agent read <name> --source visible`. A `--lines` read fails while the agent works.
 - Text in a worker's input box can be an autosuggestion. It is not a user prompt and nobody typed it.
 - `PROMPT UNCONFIRMED` from `spawn`: read the pane first. Resend only if the prompt is not there, or the worker runs it twice.
-- A new worktree can raise a folder trust dialog. By default `spawn` stops: ask the user to answer it in the pane, then run the same `spawn` again, which continues that worker. With `--accept-trust` (opt-in, only when the user agreed) `spawn` selects "Yes, I trust this folder", checks the pointer is on it, and presses Enter. This grants folder trust without a human look. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. The dialog starts on "No, exit", so never send a bare Enter by hand either. Claude can then ask a second question for `--add-dir` ("No, start without it" or "Yes, add it"). `--accept-trust` covers it with the same pointer check. The text matches are for Claude Code, not Codex or omp.
+- A new worktree can raise a folder trust dialog. By default `spawn` stops: ask the user to answer it in the pane, then run the same `spawn` again, which continues that worker. With `--accept-trust` (opt-in, only when the user agreed) `spawn` selects "Yes, I trust this folder", checks the pointer is on it, and presses Enter. This grants folder trust without a human look. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. The dialog starts on "No, exit", so never send a bare Enter by hand either. Claude can then ask a second question for `--add-dir` ("No, start without it" or "Yes, add it"). `--accept-trust` covers it with the same pointer check. The text matches are for Claude Code, not Codex or omp. For agy, `spawn` never answers a trust dialog.
 - After a worker is unblocked, its `STALLED:` line must be removed from the status file, or `watch` reports it again.
 
 ## Teardown rules
@@ -77,6 +77,19 @@ An omp-orchestrated run passes `--kind omp` on every spawn, reviewer included: `
 - State: run `herdr integration install omp` once, then make sure omp loads the file, by adding `~/.omp/agent/extensions/herdr-omp-agent-state.ts` to `extensions:` in `~/.omp/agent/config.yml`. omp 19.4.4 does not discover that folder by itself. Verified 2026-12-05: with the file present and current but absent from the config, the pane stays `idle` and has no `agent_session`; with the entry, state and session arrive without any `-e` flag.
 - Readiness: `idle` or `done` and no approval prompt or dialog footer on screen. omp has no known folder trust dialog, and `--accept-trust` answers nothing for it. Finish a first-run setup wizard by hand before spawning.
 - `teardown` sends `/exit`. In omp 19.4.4 `/exit` shuts down without a prompt (read from the binary; `input.confirmExit` covers Ctrl+D only), so nothing is confirmed. If omp does not exit, the pane is kept and reported.
+
+## agy workers
+
+`--kind agy` runs the Antigravity CLI (`agy`), so it must be on PATH. Flags were read from agy 1.5.28 help, changelog and binary strings. Live probe 2026-12-10, with the earlier prompting flags: the trust dialog was detected (exit 15), then a plan mode worker stopped at a file permission prompt that herdr reported as `idle`. The current flags are not yet run live: only the self-test, which uses a fake herdr, has passed.
+
+- Start, writer and read-only alike: `--model` (required; an id from `agy models`, such as `gemini-4-hydrogen-low`), `--mode accept-edits`, `--dangerously-skip-permissions`, `--sandbox`, `--settings <JSON>`, `--add-dir <run-dir>`. The first prompt is the same as for Claude.
+- Trade-off (user decision 2026-12-10, like omp yolo): there are no permission prompts. The only limits are the sandbox, the deny rules for `herdr` and `git push` (if agy honors them), the brief, and the gates. Not verified: how much `--sandbox` still holds under `--dangerously-skip-permissions`.
+- Read-only workers get no `--mode plan`, which asked before writing the status file. They can write to the repo; the `teardown` gate is the check.
+- Subagents, the write paths and other forms of the denied commands are held only by the brief. Check the branch and remote after the run.
+- `watch` reads the screen of an `idle` agy worker and exits 11 (`BLOCKED`) if it shows a "Yes, allow ... / No, deny ..." prompt. Nothing answers it.
+- Readiness: `idle` or `done` and no trust question, approval choice or dialog footer on screen. A new worktree can raise "Do you trust the contents of this project?": `spawn` exits 15, also with `--accept-trust`. The user answers in the pane, then run the same `spawn` again.
+- State: herdr's `antigravity-cli` integration must be installed (`herdr integration status`).
+- `teardown` sends `/exit` and answers nothing. If agy does not exit, the pane is kept and reported.
 
 ## omp orchestrator
 

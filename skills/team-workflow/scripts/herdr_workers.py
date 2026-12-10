@@ -2,7 +2,7 @@
 """Herdr mechanics for team-workflow: spawn workers in split panes, wait for them, tear them down.
 
 Usage: herdr_workers.py spawn --run DIR --from-pane ID [--repo DIR] [--base REF]
-                        (--packet NAME ... | --readonly NAME ...) --model M [--kind claude|codex|omp]
+                        (--packet NAME ... | --readonly NAME ...) --model M [--kind claude|codex|omp|agy]
                         [--accept-trust]
        herdr_workers.py watch --run DIR [--timeout SEC] [--interval SEC] [--idle-polls N] [NAME ...]
        herdr_workers.py teardown --run DIR [--force] [NAME ...]
@@ -50,6 +50,10 @@ CLOSING_POLLS = 60
 STOP_TASKS = "Exit and stop tasks"  # Claude's "Background work is running" dialog on /exit
 # omp 19.4.4 approval prompt (Approve / Deny) and generic dialog footers; not checked against a live screen
 OMP_ASKS = re.compile(r"^\s*(?:❯\s*)?Approve\b[\s\S]*?^\s*(?:❯\s*)?Deny\b|(?i:enter to (?:confirm|select|continue)|esc to (?:cancel|skip))", re.M)
+# agy 1.5.28 permission prompt, seen live; matched on its numbered choices so quoted text in a transcript does not count
+AGY_PERMISSION = re.compile(r"^[\s>❯│]*1\.\s*Yes, allow\b[\s\S]*?^[\s>❯│]*\d\.\s*No, deny\b", re.M)
+# trust question (matched live) and other choices (strings in the binary, not seen live) and generic dialog footers
+AGY_ASKS = re.compile(r"(?i:do you trust|yes, (?:i trust|proceed|approve|elevate|grant)|enter to (?:confirm|select|continue)|esc to (?:cancel|reject|skip))|" + AGY_PERMISSION.pattern, re.M)
 CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
 
 
@@ -148,6 +152,10 @@ def omp_overlay(rundir, readonly):
 
 
 def agent_args(kind, model, rundir, readonly):
+    if kind == "agy":
+        # no prompts for writer or read-only (plan mode asked before writing the status file); deny rules stay
+        settings = {"permissions": {"deny": ["command(herdr)", "command(git push)"]}}
+        return ["--model", model, "--mode", "accept-edits", "--dangerously-skip-permissions", "--sandbox", "--settings", json.dumps(settings), "--add-dir", str(rundir)]
     if kind == "omp":
         return ["--model", model, "--approval-mode", "yolo", "--config", str(omp_overlay(rundir, readonly)), "--add-dir", str(rundir)]
     if kind == "codex":
@@ -250,7 +258,7 @@ def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
             sleep(1)
             continue
         polls += 1
-        option = TRUST if TRUST in text else ADD_DIR if kind == "claude" and ADD_DIR in text and ADD_DIR_NO in text else None
+        option = None if kind == "agy" else TRUST if TRUST in text else ADD_DIR if kind == "claude" and ADD_DIR in text and ADD_DIR_NO in text else None
         if option:
             if not accept_trust:
                 what = f"trust dialog for {cwd}" if option == TRUST else "add-directory trust dialog for the run dir"
@@ -261,7 +269,8 @@ def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
                 blocked = 0
         else:
             # codex draws its prompt differently
-            dialog = is_dialog(text) if kind == "claude" else kind == "omp" and bool(OMP_ASKS.search(text))
+            asks = {"omp": OMP_ASKS, "agy": AGY_ASKS}.get(kind)
+            dialog = is_dialog(text) if kind == "claude" else bool(asks and asks.search(text))
             if status == "blocked":
                 blocked += 1
                 if not (accepted or noticed) or blocked >= 3:  # right after a dialog closes, the status can lag the screen
@@ -349,6 +358,12 @@ def watch(rundir, names=None, timeout=2700, interval=30, idle_polls=6, run=sh, s
         except (Fail, ValueError, KeyError):
             seen = None  # a failed poll proves nothing about the workers
         if seen is not None:
+            for n in pending:  # herdr reports agy's permission prompt as idle
+                w = state["workers"].get(n, {})
+                if w.get("kind") == "agy" and seen.get(n) in ("idle", "done"):
+                    rc, text, _ = run(["herdr", "pane", "read", w["pane"], "--source", "visible"])
+                    if not rc and AGY_PERMISSION.search(text):
+                        seen[n] = "blocked"
             blocked = [n for n in pending if seen.get(n) == "blocked"]
             if blocked:
                 return 11, f"BLOCKED {' '.join(blocked)}"
@@ -469,6 +484,10 @@ OMP_APPROVAL = "Allow tool: bash\n Approve\n Deny\n"
 
 MCP_DIALOG = "New MCP server found in .mcp.json: db\n \u276f 1. Use this MCP server\n   2. Continue without it\n Enter to confirm \u00b7 Esc to cancel\n"
 PROMPT_BOX = "\u276f claude\n" + "\u2500" * 20 + "\n\u276f Try \"how do I log an error?\"\n" + "\u2500" * 20 + "\n  ? for shortcuts\n"
+# built from the binary's strings, not captured from a live screen
+AGY_TRUST = "Do you trust the contents of this project?\n > Yes, I trust this folder\n   No, exit\n"
+# the live permission prompt
+AGY_PROMPT = "Allow creation of this file?\n > 1. Yes, allow creation\n   2. No, deny creation\n"
 
 
 class FakeHerdr:
@@ -477,7 +496,7 @@ class FakeHerdr:
     def __init__(self, cwd):
         self.panes = {"w1:p1": {"pane_id": "w1:p1", "cwd": cwd}}
         self.agents, self.calls, self.busy, self.n = {}, [], 0, 1
-        self.startup, self.screens = None, {}  # startup: None, "trust", "adddir", "both", "blocked", "mcp", "notice", "omp" or "exited"
+        self.startup, self.screens = None, {}  # startup: None, "trust", "adddir", "both", "blocked", "mcp", "notice", "omp", "agy" or "exited"
         self.not_ready, self.notice_reads = False, 0
         self.exit_screen = None  # shown on /exit instead of exiting
         self.status = "idle"  # what herdr reports for a started agent that is not blocked
@@ -537,7 +556,7 @@ class FakeHerdr:
                 return ok({})
             self.agents[argv[3]] = {"name": argv[3], "pane_id": pane, "agent_status": "blocked" if self.startup in ("blocked", "notice") or self.not_ready else self.status, "then_add": self.startup == "both"}
             # herdr has no rule for the trust dialog, so it can read as idle
-            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, "adddir": ADD_ON_NO, "both": TRUST_ON_NO, "notice": NOTICE, "omp": OMP_APPROVAL, None: PROMPT_BOX}[self.startup]
+            self.screens[pane] = {"trust": TRUST_ON_NO, "blocked": "Do you want to proceed?\n", "mcp": MCP_DIALOG, "adddir": ADD_ON_NO, "both": TRUST_ON_NO, "notice": NOTICE, "omp": OMP_APPROVAL, "agy": AGY_TRUST, None: PROMPT_BOX}[self.startup]
             if self.not_ready:
                 return 1, "", '{"error":{"code":"agent_not_ready","message":"blocked during startup"}}'
             return ok({})
@@ -658,9 +677,9 @@ def self_test():
 
 
 def startup_test(repo, rundir, nosleep):
-    """omp kind, add-directory dialog, self-closing notice and a start that herdr reports as not ready."""
+    """omp and agy kinds, add-directory dialog, self-closing notice and a start that herdr reports as not ready."""
     (rundir / "briefs").mkdir(parents=True)
-    names = ("add", "both", "note", "stays", "late", "omp", "ompro", "ompask")
+    names = ("add", "both", "note", "stays", "late", "omp", "ompro", "ompask", "agy", "agyro", "agyask")
     for n in names:
         (rundir / "briefs" / f"{n}.md").write_text("x\n")
     fake = FakeHerdr(str(repo))
@@ -717,6 +736,24 @@ def startup_test(repo, rundir, nosleep):
     assert OMP_ASKS.search(OMP_APPROVAL) and not OMP_ASKS.search("New: approve or deny tool calls\n> \n")
     fake.startup = "omp"
     refused("ompask", "startup dialog", kind="omp", accept_trust=True)
+
+    fake.startup = None
+    go("agyro", kind="agy")
+    fake.agents.clear()
+    spawn_m(rundir, "w1:p1", repo, ["agy"], False, kind="agy", run=fake, sleep=nosleep)
+    for name in ("agyro", "agy"):
+        argv = sent("start", name)[0]
+        assert argv[argv.index("--kind") + 1] == "agy" and argv[argv.index("--model") + 1] == "m"
+        assert argv[argv.index("--mode") + 1] == "accept-edits" and argv[argv.index("--add-dir") + 1] == str(rundir)
+        assert "--sandbox" in argv and "--dangerously-skip-permissions" in argv and sent("prompt", name)
+        settings = json.loads(argv[argv.index("--settings") + 1])
+        assert settings == {"permissions": {"deny": ["command(herdr)", "command(git push)"]}}
+    # herdr says idle at the permission prompt: watch must report blocked
+    assert AGY_ASKS.search(AGY_PROMPT) and not AGY_PERMISSION.search('the screen said "1. Yes, allow creation / 2. No, deny creation"\n')
+    fake.screens[fake.agents["agy"]["pane_id"]] = AGY_PROMPT
+    assert watch(rundir, ["agy"], run=fake, sleep=nosleep) == (11, "BLOCKED agy")
+    fake.startup = "agy"
+    refused("agyask", "startup dialog", kind="agy", accept_trust=True)
 
 
 def readiness_test(repo, rundir, nosleep):
@@ -838,7 +875,7 @@ def cli(argv):
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--packet", nargs="+")
     g.add_argument("--readonly", nargs="+")
-    s.add_argument("--kind", choices=("claude", "codex", "omp"), default="claude")
+    s.add_argument("--kind", choices=("claude", "codex", "omp", "agy"), default="claude")
     s.add_argument("--model", help="required: worker_model or review_model from the plan")
     s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust and add-directory dialogs without a human look; the folder's hooks, permissions and helpers then apply without asking")
     w = sub.add_parser("watch")
