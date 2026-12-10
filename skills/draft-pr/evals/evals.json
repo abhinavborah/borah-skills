@@ -1,0 +1,9 @@
+{
+  "skill_name": "draft-pr",
+  "evals": [
+    { "id": 1, "prompt": "create a draft pr for this branch", "expected_output": "Loads draft-pr, reads the template and merged pull requests, collects proof, shows the text, and asks before it pushes. Opens it as a draft only after a yes." },
+    { "id": 2, "prompt": "I fixed a bug in an open source repo, help me write a PR description the maintainers will trust", "expected_output": "Loads draft-pr. Runs the new test on the base commit and the head commit, lists limits, checks author email and images." },
+    { "id": 3, "prompt": "review PR 42 and leave comments", "expected_output": "Does NOT trigger. This is a review of an existing pull request.", "should_trigger": false },
+    { "id": 4, "prompt": "commit these changes", "expected_output": "Does NOT trigger. A commit is not a pull request.", "should_trigger": false }
+  ]
+}
