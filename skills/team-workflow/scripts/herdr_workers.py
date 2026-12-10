@@ -50,8 +50,10 @@ CLOSING_POLLS = 60
 STOP_TASKS = "Exit and stop tasks"  # Claude's "Background work is running" dialog on /exit
 # omp 19.4.4 approval prompt (Approve / Deny) and generic dialog footers; not checked against a live screen
 OMP_ASKS = re.compile(r"^\s*(?:❯\s*)?Approve\b[\s\S]*?^\s*(?:❯\s*)?Deny\b|(?i:enter to (?:confirm|select|continue)|esc to (?:cancel|skip))", re.M)
-# agy 1.5.28 trust question and choices (strings in the binary) and generic dialog footers; not checked against a live screen
-AGY_ASKS = re.compile(r"do you trust|yes, (?:i trust|proceed|approve|elevate|grant)|enter to (?:confirm|select|continue)|esc to (?:cancel|reject|skip)", re.I)
+# agy 1.5.28 permission prompt, seen live; matched on its numbered choices so quoted text in a transcript does not count
+AGY_PERMISSION = re.compile(r"^[\s>❯│]*1\.\s*Yes, allow\b[\s\S]*?^[\s>❯│]*\d\.\s*No, deny\b", re.M)
+# trust question (matched live) and other choices (strings in the binary, not seen live) and generic dialog footers
+AGY_ASKS = re.compile(r"(?i:do you trust|yes, (?:i trust|proceed|approve|elevate|grant)|enter to (?:confirm|select|continue)|esc to (?:cancel|reject|skip))|" + AGY_PERMISSION.pattern, re.M)
 CHOICE = re.compile(r"❯\s*(?:\d+\.\s*)?(?:Yes|No)\b")
 
 
@@ -151,10 +153,9 @@ def omp_overlay(rundir, readonly):
 
 def agent_args(kind, model, rundir, readonly):
     if kind == "agy":
-        # --settings overrides a user's always-proceed and outside-workspace access for this session only
-        settings = {"toolPermission": "proceed-in-sandbox", "allowNonWorkspaceAccess": False,
-                    "permissions": {"deny": ["command(herdr)", "command(git push)"]}}
-        return ["--model", model, "--mode", "plan" if readonly else "accept-edits", "--sandbox", "--settings", json.dumps(settings), "--add-dir", str(rundir)]
+        # no prompts for writer or read-only (plan mode asked before writing the status file); deny rules stay
+        settings = {"permissions": {"deny": ["command(herdr)", "command(git push)"]}}
+        return ["--model", model, "--mode", "accept-edits", "--dangerously-skip-permissions", "--sandbox", "--settings", json.dumps(settings), "--add-dir", str(rundir)]
     if kind == "omp":
         return ["--model", model, "--approval-mode", "yolo", "--config", str(omp_overlay(rundir, readonly)), "--add-dir", str(rundir)]
     if kind == "codex":
@@ -357,6 +358,12 @@ def watch(rundir, names=None, timeout=2700, interval=30, idle_polls=6, run=sh, s
         except (Fail, ValueError, KeyError):
             seen = None  # a failed poll proves nothing about the workers
         if seen is not None:
+            for n in pending:  # herdr reports agy's permission prompt as idle
+                w = state["workers"].get(n, {})
+                if w.get("kind") == "agy" and seen.get(n) in ("idle", "done"):
+                    rc, text, _ = run(["herdr", "pane", "read", w["pane"], "--source", "visible"])
+                    if not rc and AGY_PERMISSION.search(text):
+                        seen[n] = "blocked"
             blocked = [n for n in pending if seen.get(n) == "blocked"]
             if blocked:
                 return 11, f"BLOCKED {' '.join(blocked)}"
@@ -479,6 +486,8 @@ MCP_DIALOG = "New MCP server found in .mcp.json: db\n \u276f 1. Use this MCP ser
 PROMPT_BOX = "\u276f claude\n" + "\u2500" * 20 + "\n\u276f Try \"how do I log an error?\"\n" + "\u2500" * 20 + "\n  ? for shortcuts\n"
 # built from the binary's strings, not captured from a live screen
 AGY_TRUST = "Do you trust the contents of this project?\n > Yes, I trust this folder\n   No, exit\n"
+# the live permission prompt
+AGY_PROMPT = "Allow creation of this file?\n > 1. Yes, allow creation\n   2. No, deny creation\n"
 
 
 class FakeHerdr:
@@ -732,14 +741,17 @@ def startup_test(repo, rundir, nosleep):
     go("agyro", kind="agy")
     fake.agents.clear()
     spawn_m(rundir, "w1:p1", repo, ["agy"], False, kind="agy", run=fake, sleep=nosleep)
-    for name, mode in (("agyro", "plan"), ("agy", "accept-edits")):
+    for name in ("agyro", "agy"):
         argv = sent("start", name)[0]
         assert argv[argv.index("--kind") + 1] == "agy" and argv[argv.index("--model") + 1] == "m"
-        assert argv[argv.index("--mode") + 1] == mode and argv[argv.index("--add-dir") + 1] == str(rundir)
-        assert "--sandbox" in argv and "--dangerously-skip-permissions" not in argv and sent("prompt", name)
+        assert argv[argv.index("--mode") + 1] == "accept-edits" and argv[argv.index("--add-dir") + 1] == str(rundir)
+        assert "--sandbox" in argv and "--dangerously-skip-permissions" in argv and sent("prompt", name)
         settings = json.loads(argv[argv.index("--settings") + 1])
-        assert settings["toolPermission"] == "proceed-in-sandbox" and settings["allowNonWorkspaceAccess"] is False
-        assert settings["permissions"]["deny"] == ["command(herdr)", "command(git push)"]
+        assert settings == {"permissions": {"deny": ["command(herdr)", "command(git push)"]}}
+    # herdr says idle at the permission prompt: watch must report blocked
+    assert AGY_ASKS.search(AGY_PROMPT) and not AGY_PERMISSION.search('the screen said "1. Yes, allow creation / 2. No, deny creation"\n')
+    fake.screens[fake.agents["agy"]["pane_id"]] = AGY_PROMPT
+    assert watch(rundir, ["agy"], run=fake, sleep=nosleep) == (11, "BLOCKED agy")
     fake.startup = "agy"
     refused("agyask", "startup dialog", kind="agy", accept_trust=True)
 

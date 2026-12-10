@@ -80,13 +80,13 @@ An omp-orchestrated run passes `--kind omp` on every spawn, reviewer included: `
 
 ## agy workers
 
-`--kind agy` runs the Antigravity CLI (`agy`), so it must be on PATH. Flags were read from agy 1.5.28 help, changelog and binary strings. Not yet run live (2026-12-10): only the self-test, which uses a fake herdr, has passed.
+`--kind agy` runs the Antigravity CLI (`agy`), so it must be on PATH. Flags were read from agy 1.5.28 help, changelog and binary strings. Live probe 2026-12-10, with the earlier prompting flags: the trust dialog was detected (exit 15), then a plan mode worker stopped at a file permission prompt that herdr reported as `idle`. The current flags are not yet run live: only the self-test, which uses a fake herdr, has passed.
 
-- Start: `--model` (required; an id from `agy models`, such as `gemini-4-hydrogen-low`), `--mode accept-edits` (read-only: `--mode plan`), `--sandbox`, `--settings <JSON>`, `--add-dir <run-dir>`. The first prompt is the same as for Claude.
-- Why: file edits in the workspace and sandboxed commands run without a prompt. A command that must leave the sandbox, or access outside the workspace, asks, so `watch` reports `blocked`; bring it to the user. `--settings` applies to this session only and sets `toolPermission: proceed-in-sandbox` and `allowNonWorkspaceAccess: false`, so a user's saved `always-proceed` does not carry into the worker.
-- `--mode auto` is not used: it can edit files outside the workspace without asking when they are in a version-controlled repository. `--dangerously-skip-permissions` is not used: it removes the boundary.
-- Denied by the settings: `herdr` and `git push` commands. Subagents, the write paths and other forms of those commands are held only by the brief. Check the branch and remote after the run.
-- Not verified: whether a plan mode worker can write its status file, and whether the sandbox allows a commit from a linked worktree (its git data is outside the worktree). Expect `blocked` or `idle` until a live run settles both.
+- Start, writer and read-only alike: `--model` (required; an id from `agy models`, such as `gemini-4-hydrogen-low`), `--mode accept-edits`, `--dangerously-skip-permissions`, `--sandbox`, `--settings <JSON>`, `--add-dir <run-dir>`. The first prompt is the same as for Claude.
+- Trade-off (user decision 2026-12-10, like omp yolo): there are no permission prompts. The only limits are the sandbox, the deny rules for `herdr` and `git push` (if agy honors them), the brief, and the gates. Not verified: how much `--sandbox` still holds under `--dangerously-skip-permissions`.
+- Read-only workers get no `--mode plan`, which asked before writing the status file. They can write to the repo; the `teardown` gate is the check.
+- Subagents, the write paths and other forms of the denied commands are held only by the brief. Check the branch and remote after the run.
+- `watch` reads the screen of an `idle` agy worker and exits 11 (`BLOCKED`) if it shows a "Yes, allow ... / No, deny ..." prompt. Nothing answers it.
 - Readiness: `idle` or `done` and no trust question, approval choice or dialog footer on screen. A new worktree can raise "Do you trust the contents of this project?": `spawn` exits 15, also with `--accept-trust`. The user answers in the pane, then run the same `spawn` again.
 - State: herdr's `antigravity-cli` integration must be installed (`herdr integration status`).
 - `teardown` sends `/exit` and answers nothing. If agy does not exit, the pane is kept and reported.
