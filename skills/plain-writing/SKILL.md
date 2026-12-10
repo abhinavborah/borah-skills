@@ -1,6 +1,6 @@
 ---
 name: plain-writing
-description: Write or edit text in plain technical English that does not read as AI-generated. Short sentences, active voice, one idea each, no filler, no sales words, every fact kept. Use when the user says humanize, "sounds like AI", "AI slop", simple English or STE, and for READMEs, issues, pull request text, docs, error messages and messages to people. Not for pitch or marketing copy (use demo-pitch), and not an ASD-STE100 compliance check.
+description: Write or edit text in simple technical English (STE style) that does not read as AI-generated. Short sentences, active voice, one idea each, no filler, every fact kept, checked by a script. Use when the user asks for simple, plain or technical English or STE, or says text "sounds like AI", and when writing READMEs, issues, pull request text, docs, error messages and messages to people. Not for pitch or marketing copy (use demo-pitch), and not an ASD-STE100 compliance check.
 ---
 
 # Plain writing
