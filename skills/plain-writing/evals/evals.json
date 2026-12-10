@@ -1,0 +1,9 @@
+{
+  "skill_name": "plain-writing",
+  "evals": [
+    { "id": 1, "prompt": "this README sounds like AI slop, humanize it and keep it in simple technical English", "expected_output": "Loads plain-writing, rewrites the prose, keeps every fact and code block, runs check_text.py on the result." },
+    { "id": 2, "prompt": "write a short GitHub issue about this crash that a non-native reader can follow", "expected_output": "Loads plain-writing. Short active sentences, exact error text and versions, no filler." },
+    { "id": 3, "prompt": "write a punchy tagline and pitch for the judges", "expected_output": "Does NOT trigger. Pitch copy belongs to demo-pitch.", "should_trigger": false },
+    { "id": 4, "prompt": "simplify this function, it is too complex", "expected_output": "Does NOT trigger. This is a code change, not prose.", "should_trigger": false }
+  ]
+}

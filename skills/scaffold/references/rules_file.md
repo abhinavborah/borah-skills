@@ -47,4 +47,6 @@ hack-kit deadline: <ISO-8601 with offset, or remove this line>
 | Organizer rules to extract and recheck | `hack-kit:contract-check` |
 | Labeled data and a score to report | `hack-kit:eval-harness` |
 | Packaging, zipping or submitting | `hack-kit:submit-pack` |
+| Writing a README, issue or other prose for people | `hack-kit:plain-writing` |
+| Opening a pull request | `hack-kit:draft-pr`, unless the project has its own |
 ````
