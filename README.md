@@ -59,6 +59,8 @@ Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex wha
 | `submit-pack` | Deadline readout, clean-clone check, archive, trace collection from every worktree folder, bundle scan. |
 | `build-fast` | Ship a working base product against a clock: done and non-goals, agent-minute estimates, walking skeleton, checkpoints, then iterate and polish. |
 | `demo-pitch` | Prepare the demo, pitch and submission, including a UI polish pass for the demo path. |
+| `plain-writing` | Write or humanize text in plain technical English: clear sentence rules, AI tells to remove, and a checker script. |
+| `draft-pr` | Write a pull request with proof (failing then passing test, real output, screenshots), scan it for private data, and open it as a draft after a yes. |
 
 ### Ghost mode
 

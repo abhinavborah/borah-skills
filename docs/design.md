@@ -157,3 +157,10 @@ opus-workflow is renamed team-workflow. Older addenda keep the old name.
 ## Addendum 2026-12-05: omp as team-workflow orchestrator
 
 omp can orchestrate inside herdr. It waits with an async `bash` job (`async: true`, `notify`) in place of Claude's Monitor, asks for approval with its `ask` tool (an HTML form, never preselected), and needs no environment fix for workers, because herdr 0.9.5 removes `OMPCODE` and `CLAUDECODE` from new panes. Checked against omp 19.4.4 source and docs and herdr's `pane.rs`; not yet run live. No script change.
+
+## Addendum 2026-12-11: plain-writing and draft-pr
+
+- `plain-writing` replaces `ste`, which was removed on 2026-10-25 because it never triggered. Two changes address that. Its description names the words users say ("humanize", "AI slop"), and `draft-pr` calls it by name. It joins the sentence rules of `ste` with a short list of AI tells. It does not claim ASD-STE100 compliance.
+- `check_text.py` finds patterns a regex can find. Word lists go stale with each model release, so only dashes and private data are errors. The phrase list is a set of warnings, and its precision is unmeasured.
+- `draft-pr` covers proof, text and the approval gate. It does not own commit rules or test gates. A project skill with that job wins.
+- The rules in `draft-pr` come from one real contribution to an open source app on 2026-12-11. There, the draft showed test output from an older commit, a command differed from the one that ran, the steps to reproduce had not been run as written, two screenshots showed private details, and `origin` was the upstream repo.
