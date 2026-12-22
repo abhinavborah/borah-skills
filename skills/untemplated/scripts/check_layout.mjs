@@ -6,13 +6,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const USAGE = `usage: node check_layout.mjs <url-or-file> [--widths 1440,390] [--json]
+const USAGE = `usage: node check_layout.mjs <url-or-file> [--widths 1440,390] [--words 60] [--scheme light|dark|both] [--json]
        node check_layout.mjs --self-test`;
 
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const out = { target: null, widths: [1440, 390], json: false, selfTest: false };
+  const out = { target: null, widths: [1440, 390], words: 60, schemes: ['light', 'dark'], json: false, selfTest: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') out.json = true;
@@ -22,6 +22,15 @@ function parseArgs(argv) {
       const ws = String(v ?? '').split(',').map(Number);
       if (!ws.length || ws.some((w) => !Number.isInteger(w) || w < 200 || w > 4000)) throw new UsageError(`bad --widths '${v ?? ''}': give whole numbers from 200 to 4000, comma separated`);
       out.widths = ws;
+    } else if (a === '--words' || a.startsWith('--words=')) {
+      const v = a === '--words' ? argv[++i] : a.slice('--words='.length);
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1) throw new UsageError(`bad --words '${v ?? ''}': give a whole number of 1 or more`);
+      out.words = n;
+    } else if (a === '--scheme' || a.startsWith('--scheme=')) {
+      const v = a === '--scheme' ? argv[++i] : a.slice('--scheme='.length);
+      if (!['light', 'dark', 'both'].includes(v)) throw new UsageError(`bad --scheme '${v ?? ''}': give light, dark or both`);
+      out.schemes = v === 'both' ? ['light', 'dark'] : [v];
     } else if (a.startsWith('-')) throw new UsageError(`unknown option ${a}`);
     else if (out.target) throw new UsageError('give one url or file');
     else out.target = a;
@@ -55,8 +64,9 @@ async function launch(pw) {
   }
 }
 
-// Runs inside the page. One pass per width. Returns {findings, skipped}.
-function measure({ width }) {
+// Runs inside the page. One pass per scheme and width. Returns {findings, skipped}. With layout
+// false (every scheme after the first) only L5 findings are kept, so layout ids are not repeated.
+function measure({ width, scheme, words: maxWords, layout }) {
   scrollTo(0, 0);
   const findings = [];
   const vw = document.documentElement.clientWidth;
@@ -82,7 +92,7 @@ function measure({ width }) {
     return parts.join(' > ') || 'body';
   }
   const round = (n) => Math.round(n * 100) / 100;
-  const add = (id, el, measured, limit) => findings.push({ id, width, selector: sel(el), measured: round(measured), limit: round(limit) });
+  const add = (id, el, measured, limit) => findings.push({ id, width, scheme, selector: sel(el), measured: round(measured), limit: round(limit) });
 
   // Colours: any CSS colour (oklch included) read back as sRGB bytes through a 1 px canvas.
   const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
@@ -295,7 +305,7 @@ function measure({ width }) {
     if (ratio < limit) add('L5', el, ratio, limit);
   }
 
-  // L6: words visible in the first viewport, limit 60. A text node counts when its box starts above
+  // L6: words visible in the first viewport, limit 60 or --words. A text node counts when its box starts above
   // the fold. Nodes that touch on one line (split-letter spans) join into one word. The first
   // viewport also needs one picture at least 80 x 80 px in view: img, svg, video, canvas, picture,
   // object, embed or a background image. A product picture built from HTML (a subtree marked inert,
@@ -308,7 +318,7 @@ function measure({ width }) {
     words += t.n.textContent.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length - (joins ? 1 : 0);
     prev = t;
   }
-  if (words > 60) add('L6', 'body', words, 60);
+  if (words > maxWords) add('L6', 'body', words, maxWords);
   const PICTURES = new Set(['img', 'svg', 'video', 'canvas', 'picture', 'object', 'embed']);
   const picture = all.some((el) => {
     if (!PICTURES.has(el.localName) && !el.matches(PICTURE_TREE) && !cs(el).backgroundImage.includes('url(')) return false;
@@ -318,47 +328,53 @@ function measure({ width }) {
   });
   if (!picture) add('L6', 'body', 0, 1);
 
-  return { findings, skipped };
+  return { findings: layout ? findings : findings.filter((f) => f.id === 'L5'), skipped };
 }
 
-async function check(browser, url, widths) {
+async function check(browser, url, widths, schemes, words) {
   const findings = [];
   const skipped = {};
-  for (const width of widths) {
-    const phone = width < 768;
-    const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce', colorScheme: 'light' });
-    try {
-      const page = await context.newPage();
-      await page.goto(url, { waitUntil: 'load', timeout: 30000 });
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(300);
-      const r = await page.evaluate(measure, { width });
-      findings.push(...r.findings);
-      skipped[width] = r.skipped;
-    } finally {
-      await context.close();
+  for (const scheme of schemes) {
+    skipped[scheme] = {};
+    for (const width of widths) {
+      const phone = width < 768;
+      const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce', colorScheme: scheme });
+      try {
+        const page = await context.newPage();
+        await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(300);
+        const r = await page.evaluate(measure, { width, scheme, words, layout: scheme === schemes[0] });
+        findings.push(...r.findings);
+        skipped[scheme][width] = r.skipped;
+      } finally {
+        await context.close();
+      }
     }
   }
   return { findings, skipped };
 }
 
-function report(target, widths, r) {
-  const lines = [`check_layout ${target} at ${widths.join(', ')} px`];
-  for (const f of r.findings) lines.push(`${f.id}  ${f.width}  ${f.selector}  measured ${f.measured}  limit ${f.limit}`);
-  lines.push(`L5 skipped ${widths.map((w) => `${r.skipped[w]} at ${w}`).join(', ')} (text over a background image)`);
+function report(target, widths, schemes, r) {
+  const lines = [`check_layout ${target} at ${widths.join(', ')} px, ${schemes.join(' and ')}`];
+  for (const f of r.findings) lines.push(`${f.id}  ${f.width}  ${f.scheme}  ${f.selector}  measured ${f.measured}  limit ${f.limit}`);
+  lines.push(`L5 skipped ${schemes.flatMap((s) => widths.map((w) => `${r.skipped[s][w]} at ${w} ${s}`)).join(', ')} (text over a background image)`);
   lines.push(r.findings.length ? `FAIL ${r.findings.length} finding(s)` : 'ok 0 findings');
   return lines.join('\n');
 }
 
 // Each fixture names the ids it must fire in <meta name="expect" content="L1 L2">; good.html names none.
+// A fixture may set the L6 word limit in <meta name="words" content="25">. Both schemes run.
 async function selfTest(browser) {
   const dir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
   let failed = 0;
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.html')).sort()) {
-    const m = readFileSync(join(dir, f), 'utf8').match(/<meta name="expect" content="([^"]*)">/);
+    const html = readFileSync(join(dir, f), 'utf8');
+    const m = html.match(/<meta name="expect" content="([^"]*)">/);
+    const words = Number(html.match(/<meta name="words" content="(\d+)">/)?.[1] ?? 60);
     if (!m) { failed++; console.log(`FAIL ${f}: no expect meta`); continue; }
     const want = [...new Set(m[1].split(/\s+/).filter(Boolean))].sort().join(' ');
-    const r = await check(browser, pathToFileURL(join(dir, f)).href, [1440, 390]);
+    const r = await check(browser, pathToFileURL(join(dir, f)).href, [1440, 390], ['light', 'dark'], words);
     const got = [...new Set(r.findings.map((x) => x.id))].sort().join(' ');
     const ok = want === got;
     if (!ok) failed++;
@@ -389,12 +405,12 @@ async function main() {
   try {
     if (args.selfTest) return await selfTest(browser);
     let r;
-    try { r = await check(browser, url, args.widths); } catch (e) {
+    try { r = await check(browser, url, args.widths, args.schemes, args.words); } catch (e) {
       console.error(`check_layout: could not load or measure ${args.target}: ${String(e.message).split('\n')[0]}`);
       return 2;
     }
-    if (args.json) console.log(JSON.stringify({ target: args.target, widths: args.widths, findings: r.findings, l5_skipped: r.skipped }, null, 2));
-    else console.log(report(args.target, args.widths, r));
+    if (args.json) console.log(JSON.stringify({ target: args.target, widths: args.widths, schemes: args.schemes, words: args.words, findings: r.findings, l5_skipped: r.skipped }, null, 2));
+    else console.log(report(args.target, args.widths, args.schemes, r));
     return r.findings.length ? 1 : 0;
   } finally {
     await browser.close();

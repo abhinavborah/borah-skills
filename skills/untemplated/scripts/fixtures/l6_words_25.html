@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="expect" content="L6">
+<meta name="words" content="25">
+<title>Fixture: 40 words on the first screen pass the default 60 but fail a limit of 25 (L6)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1d1d1f; background: #fbfaf7; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 48px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 12px; }
+  p { margin: 0 0 16px; }
+  .pic { display: block; width: 100%; height: 360px; }
+  @media (max-width: 700px) {
+    main { padding: 20px; }
+    .pic { height: 220px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Import ledger</h1>
+  <p>Bring bank statements into one ledger and check each row before it counts. Each import keeps its source file, its row count and the person who checked it, so a wrong total leads back to the one file.</p>
+  <svg class="pic" viewBox="0 0 400 180" preserveAspectRatio="none" role="img" aria-label="Ledger preview">
+    <rect width="400" height="180" fill="#e9e5dc"/>
+    <rect x="20" y="20" width="360" height="24" fill="#1d1d1f"/>
+    <rect x="20" y="60" width="240" height="12" fill="#8a867e"/>
+    <rect x="20" y="84" width="300" height="12" fill="#8a867e"/>
+  </svg>
+</main>
+</body>
+</html>
