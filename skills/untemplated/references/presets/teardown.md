@@ -94,5 +94,5 @@ One box for the page snaps to a named part of the object and works as a loupe. I
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll at any width), `L5` (body and tag contrast in both modes), `L6` (first screen holds the object and few words).
+- Layout: `L3` (no sideways scroll at any width), `L5` (body and tag contrast in both modes), `L6` with `--words 25` (first screen holds the object and at most 25 words).
 - Floor: `F27` (still at rest, 0 frames idle), `F28` (one box, back within 2 s), `F17` (nothing boxed at rest), `F21` and `F22` (title in one family, off the picture), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (the subject's own object), `F33` (font licenses).

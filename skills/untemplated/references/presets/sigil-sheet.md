@@ -94,5 +94,5 @@ Machine type against hand ink. Each title owns a mark that grows in ink beside i
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll), `L5` (ink on the blue ground holds 4.5:1), `L6` (first screen holds the picture and few words).
+- Layout: `L3` (no sideways scroll), `L5` (ink on the blue ground holds 4.5:1), `L6` with `--words 25` (first screen holds the picture and at most 25 words).
 - Floor: `F27` (still at rest), `F28` (marks and reveal back within 2 s), `F22` (no stroke or filter on type), `F24` (one strong colour), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (the subject's own pictures), `F33` (font licenses).

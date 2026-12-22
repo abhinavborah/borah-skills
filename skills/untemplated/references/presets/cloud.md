@@ -89,5 +89,5 @@ The torch. Under the pointer the cloud gains points (never loses any) inside a s
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll), `L5` (body contrast, also for 11 px labels), `L6` (first screen holds the object and few words).
+- Layout: `L3` (no sideways scroll), `L5` (body contrast, also for 11 px labels), `L6` with `--words 25` (first screen holds the object and at most 25 words).
 - Floor: `F27` (still at rest, 0 frames in a 2 s idle window), `F28` (torch local, back within 2 s), `F31` (poster on first paint), `F22` (no stroke on the title), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (scan license), `F33` (font licenses).

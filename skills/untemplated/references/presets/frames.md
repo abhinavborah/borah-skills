@@ -98,5 +98,5 @@ One gate for the page: four corner ticks and a hairline. The frame in the gate t
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll), `L5` (subtitle and dim text contrast in both modes), `L6` (first screen holds the sheet and few words).
+- Layout: `L3` (no sideways scroll), `L5` (subtitle and dim text contrast in both modes), `L6` with `--words 25` (first screen holds the sheet and at most 25 words).
 - Floor: `F27` (still at rest), `F28` (one gate, back within 2 s), `F2` and `F17` (no frame numbers, nothing boxed at rest), `F21` (title in one family), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (the subject's own pictures), `F33` (font licenses).
