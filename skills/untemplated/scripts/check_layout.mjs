@@ -213,26 +213,47 @@ function measure({ width }) {
     add('L3', worst, se.scrollWidth, se.clientWidth);
   }
 
-  // L4 (1440 px and wider): an uneven empty band. The band on one side is wider than 15% of the
-  // viewport and more than 10% of the viewport wider than the band on the other side, so a centred
-  // column passes. Content edges come from visible boxes narrower than the viewport, so a full-bleed
-  // header or wrapper does not hide a capped column. Fixed, off-screen and tiny (under 2 px) boxes
-  // are skipped. Measured is the wider band; limit is the larger of the two thresholds it must stay under.
+  // L4 (1440 px and wider): an uneven empty band. On one line of the page, the band on one side is
+  // wider than 15% of the viewport and more than 10% of the viewport wider than the band on the other
+  // side, so a centred column passes. Content boxes are the block that holds each visible text, plus
+  // painted boxes, pictures or controls, and rows (a flex row or a grid with two or more columns and
+  // two or more visible children, so a short column in a row leaves no band), each narrower than the
+  // viewport: a wrapper with no text and no paint, or a full-bleed band, does not set an edge. The page is cut into lines 16 px tall,
+  // and each line takes its edges from the content boxes that cross it, so a nav link at the far edge
+  // sets the edge of the header lines only. It fires when uneven lines are a quarter or more of the
+  // lines with content, or half or more of those in the first screen. Fixed, off-screen and tiny
+  // (under 2 px) boxes are skipped. Measured is the widest band on an uneven line; limit is the
+  // larger of the two thresholds on that line.
   if (width >= 1440) {
-    let left = vw, right = 0;
-    for (const el of all) {
+    const holders = new Set(all.filter((el) => REPLACED.has(el.localName) || painted(el) || (laysRow(cs(el)) && [...el.children].filter(visible).length >= 2)));
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = tw.nextNode());) {
+      let b = n.parentElement;
+      if (!n.textContent.trim() || !b || inSvg(b) || b.closest('script, style, noscript, template')) continue;
+      while (b && b !== document.body && ['inline', 'contents'].includes(cs(b).display)) b = b.parentElement;
+      if (b && b !== document.body) holders.add(b);
+    }
+    const boxes = [];
+    for (const el of holders) {
       const s = cs(el);
-      if ((s.display === 'inline' && !REPLACED.has(el.localName)) || s.display === 'contents' || s.position === 'fixed') continue;
+      if (s.position === 'fixed') continue;
       const r = rect(el);
       if (r.width < 2 || r.height < 2 || r.width >= vw - 2 || r.right <= 0 || r.left >= vw || !visible(el)) continue;
-      left = Math.min(left, Math.max(0, r.left));
-      right = Math.max(right, Math.min(vw, r.right));
+      boxes.push({ top: r.top, bottom: r.bottom, left: Math.max(0, r.left), right: Math.min(vw, r.right) });
     }
-    if (right > left) {
+    let lines = 0, uneven = 0, firstLines = 0, firstUneven = 0, worst = null;
+    for (let y = 8; y < se.scrollHeight; y += 16) {
+      let left = vw, right = 0;
+      for (const b of boxes) if (b.top <= y && b.bottom > y) { left = Math.min(left, b.left); right = Math.max(right, b.right); }
+      if (right <= left) continue;
       const wide = Math.max(left, vw - right), narrow = Math.min(left, vw - right);
       const limit = Math.max(0.15 * vw, narrow + 0.1 * vw);
-      if (wide > limit) add('L4', root, wide, limit);
+      const bad = wide > limit;
+      lines++; uneven += bad;
+      if (y < vh) { firstLines++; firstUneven += bad; }
+      if (bad && (!worst || wide > worst[0])) worst = [wide, limit];
     }
+    if (worst && (uneven >= 0.25 * lines || (firstLines && firstUneven >= 0.5 * firstLines))) add('L4', root, worst[0], worst[1]);
   }
 
   // L5: contrast of each element's visible text against the nearest opaque background, composited
