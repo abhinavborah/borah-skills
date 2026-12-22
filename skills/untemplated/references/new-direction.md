@@ -5,7 +5,7 @@ Use this mode when no preset fits and the user asks for something new. Agents re
 The output is fixed:
 
 - one PDF, A4 landscape, built by `scripts/moodboard_pdf.mjs <data.json> <out.pdf>` from `assets/moodboard/moodboard.html`;
-- at least 6 references that the agent opened, each with its link and the date it was opened (the script accepts 6 to 12);
+- at least 6 references that the agent opened, each with its link and the date it was opened (the script accepts 6 to 8, so they fit one page at a readable size; keep the best 8);
 - 2 or 3 directions; each has a preset file in the preset schema, palette swatches with hex values, a type specimen and one sample screen as an image;
 - screenshots of other sites stay on the user's machine. They never go into a repo, a commit or a publish.
 
@@ -105,7 +105,7 @@ The sample screen is your own work, built from the project's content, so it may 
 Fill `data.json` in the shape of `assets/moodboard/sample.json`:
 
 - `title`, `brief` (one line), `date`, `by`;
-- `refs`: 6 to 12 entries as in step 2;
+- `refs`: 6 to 8 entries as in step 2; `seen` and `why` at most 120 characters each;
 - `directions`: 2 or 3 entries with `id`, `name`, `look`, `layout`, `swatches` (3 to 6, `#RRGGBB`), `type` (1 to 3 roles with `name`, `family` as a CSS stack, `license`, `sample`), `screen`, `preset`, `fits`, `does_not_fit`, `checks`;
 - `compare`: at least 3 rows, each a `label` and one value per direction;
 - `fonts` (optional): `family` and a local `file` for faces that are not on the system.

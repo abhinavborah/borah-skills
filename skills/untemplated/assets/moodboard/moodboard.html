@@ -43,10 +43,11 @@
     <div class="shot"><img alt=""></div>
     <figcaption>
       <p class="t" data-k="title"></p>
-      <p class="meta"><span data-k="url"></span><br>opened <span data-k="date"></span>, <span data-k="kind"></span></p>
+      <a class="url" data-k="url"></a>
+      <p class="meta">opened <span data-k="date"></span>, <span data-k="kind"></span></p>
       <p class="seen" data-k="seen"></p>
       <p class="why" data-k="why"></p>
-      <p class="ph" hidden>placeholder image; the real screenshot stays local</p>
+      <p class="ph" hidden>placeholder; screenshot stays local</p>
     </figcaption>
   </figure>
 </template>
@@ -135,6 +136,7 @@ window.fillMoodboard = function (d) {
     el.querySelector('img').src = r.image;
     el.querySelector('img').alt = 'Screenshot of ' + r.title;
     el.querySelector('.ph').hidden = !r.placeholder;
+    el.querySelector('.url').href = r.url;
     grid.appendChild(el);
   }
   main.appendChild(refs);

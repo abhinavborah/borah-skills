@@ -25,7 +25,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PRESET_KEYS = ['id', 'name', 'modes', 'fits', 'does_not_fit', 'origin'];
 const PRESET_SECTIONS = ['Look in one line', 'Tokens', 'Type', 'Layout', 'Motion', 'Signature move', 'Bans', 'Checks'];
-const LIMITS = { refs: [6, 12], directions: [2, 3], swatches: [3, 6], type: [1, 3], compare: 3 };
+const LIMITS = { refs: [6, 8], directions: [2, 3], swatches: [3, 6], type: [1, 3], compare: 3 };
 
 const text = v => typeof v === 'string' && v.trim() !== '' && !v.includes('\n');
 
@@ -65,6 +65,7 @@ export function validate(d, base) {
   count(d.refs, LIMITS.refs, 'refs').forEach((r, i) => {
     const w = `refs[${i}]`;
     for (const k of ['title', 'kind', 'seen', 'why']) if (!text(r[k])) errs.push(`${w}.${k}: one line of text required`);
+    for (const k of ['seen', 'why']) if (text(r[k]) && r[k].length > 120) errs.push(`${w}.${k}: keep it to 120 characters or fewer`);
     if (!/^https?:\/\/\S+$/.test(r.url || '')) errs.push(`${w}.url: an http or https link required`);
     if (!DATE.test(r.date || '')) errs.push(`${w}.date: the date it was opened, YYYY-MM-DD`);
     file(r.image, `${w}.image`);
@@ -204,12 +205,13 @@ function selfTest() {
     if (!ok) { console.error(`self-test failed: ${name}\n${errs.join('\n') || '(no errors)'}`); process.exit(1); }
   };
   expect('sample is valid', copy(), null);
-  let d = copy(); d.refs = d.refs.slice(0, 5); expect('5 refs rejected', d, 'refs: need 6 to 12');
+  let d = copy(); d.refs = d.refs.slice(0, 5); expect('5 refs rejected', d, 'refs: need 6 to 8');
   d = copy(); d.directions.push({ ...d.directions[0], id: 'four' }); d.compare.forEach(r => r.values.push('x'));
   expect('4 directions rejected', d, 'directions: need 2 to 3');
   d = copy(); d.directions[1] = { ...d.directions[0], id: 'recolour', swatches: d.directions[1].swatches };
   expect('recolour rejected', d, 'a recolour is not a new direction');
   d = copy(); d.refs[0].date = 'yesterday'; expect('undated ref rejected', d, 'refs[0].date');
+  d = copy(); d.refs[3].seen = 'x'.repeat(121); expect('long seen rejected', d, 'refs[3].seen');
   d = copy(); d.refs[1].url = 'example.com'; expect('bare url rejected', d, 'refs[1].url');
   d = copy(); d.refs[2].image = 'https://example.com/a.png'; expect('remote image rejected', d, 'must be a local file path');
   d = copy(); d.directions[0].swatches[0].hex = 'red'; expect('bad hex rejected', d, 'use #RRGGBB');
@@ -218,7 +220,7 @@ function selfTest() {
   if (checkPreset(preset, 'rule-sheet').length) { console.error('self-test failed: sample preset'); process.exit(1); }
   if (!checkPreset(preset.replace('## Motion', '## Movement'), 'rule-sheet').some(e => e.includes('sections'))) { console.error('self-test failed: missing section not found'); process.exit(1); }
   if (!checkPreset(preset.replace('origin:', 'source:'), 'rule-sheet').some(e => e.includes('origin'))) { console.error('self-test failed: missing key not found'); process.exit(1); }
-  console.log('self-test ok (12 cases)');
+  console.log('self-test ok (13 cases)');
 }
 
 const [a, b, c, ...rest] = process.argv.slice(2);
