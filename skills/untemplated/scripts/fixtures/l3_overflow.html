@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="expect" content="L3">
+<title>Fixture: an unbroken line scrolls the phone page sideways (L3)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1d1d1f; background: #fbfaf7; }
+  main { padding: 32px 48px; }
+  section { margin: 0 0 48px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 12px; }
+  h2 { font-size: 24px; margin: 0 0 8px; }
+  h3 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 16px; }
+  .pic { display: block; width: 100%; height: 360px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-bottom: 1px solid #c9c5bc; padding: 8px; text-align: left; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .token { white-space: nowrap; font-family: ui-monospace, monospace; }
+  .panel { background: #fff; border: 1px solid #c9c5bc; padding: 24px; }
+  input { display: block; width: 100%; padding: 8px; border: 1px solid #8a867e; font: inherit; }
+  @media (max-width: 700px) {
+    main { padding: 20px; }
+    .pic { height: 220px; }
+    .row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Import ledger</h1>
+    <p>Bring bank statements into one ledger and check each row.</p>
+    <svg class="pic" viewBox="0 0 400 180" preserveAspectRatio="none" role="img" aria-label="Ledger preview">
+      <rect width="400" height="180" fill="#e9e5dc"/>
+      <rect x="20" y="20" width="360" height="24" fill="#1d1d1f"/>
+      <rect x="20" y="60" width="240" height="12" fill="#8a867e"/>
+      <rect x="20" y="84" width="300" height="12" fill="#8a867e"/>
+      <rect x="20" y="108" width="200" height="12" fill="#8a867e"/>
+    </svg>
+  </section>
+  <section>
+    <h2>Recent imports</h2>
+    <p>Each import keeps its source file and its row count.</p>
+    <p class="token">import_2026_05_statement_current_account_eur_rows_0001_to_0212.csv</p>
+    <table>
+      <tr><th>File</th><th>Rows</th><th>State</th></tr>
+      <tr><td>march.csv</td><td>212</td><td>Checked</td></tr>
+      <tr><td>april.csv</td><td>198</td><td>Open</td></tr>
+    </table>
+  </section>
+  <section>
+    <h2>New import</h2>
+    <div class="row">
+      <form class="panel">
+        <h3>Source</h3>
+        <p><label>File name <input value="may.csv"></label></p>
+        <p><label>Account <input value="Current account"></label></p>
+        <p><label>Currency <input value="EUR"></label></p>
+      </form>
+      <div class="panel">
+        <h3>Preview</h3>
+        <p>Three columns found: date, text and amount.</p>
+        <p>First row: 2 May, rent, minus 900.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
