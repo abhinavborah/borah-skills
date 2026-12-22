@@ -2,12 +2,15 @@
 // Build the new-direction moodboard PDF from a data file.
 //
 // Usage:
-//   node moodboard_pdf.mjs <data.json> <out.pdf>      validate, fill the template, print A4 landscape
+//   node moodboard_pdf.mjs <data.json> <out.pdf> [--allow-tracked]
+//                                                     validate, fill the template, print A4 landscape;
+//                                                     stops when other sites' screenshots or the PDF
+//                                                     could be committed, unless --allow-tracked
 //   node moodboard_pdf.mjs --shot <page.html|url> <out.png> [width] [height]
 //                                                     render one sample screen (default 1440 x 900)
 //   node moodboard_pdf.mjs --self-test                check the validator (no browser)
 //
-// Exit: 0 ok, 1 invalid data, 2 usage, playwright or browser error.
+// Exit: 0 ok, 1 invalid data or screenshots in a committable folder, 2 usage, playwright or browser error.
 // Playwright comes from the environment: NODE_PATH, or PW_DIR pointing at a node_modules folder.
 // The page may load only file: and data: URLs (and, for --shot, the target's own origin);
 // every other request is aborted and reported.
@@ -92,10 +95,11 @@ export function validate(d, base) {
       for (const e of checkPreset(readFileSync(resolve(base, x.preset), 'utf8'), x.id)) errs.push(`${w}.preset: ${e}`);
     }
   });
-  // A recolour keeps the type and the layout of another direction and changes only colour.
+  // A recolour keeps the faces and the layout of another direction and changes only colour. This catches
+  // only the plain case: the same face names and the same layout line (case and outer spaces ignored).
   const key = x => JSON.stringify([(x.type || []).map(t => t.name).sort(), String(x.layout || '').trim().toLowerCase()]);
   for (let i = 0; i < dirs.length; i++) for (let j = i + 1; j < dirs.length; j++) {
-    if (key(dirs[i]) === key(dirs[j])) errs.push(`directions[${j}]: same type and layout as directions[${i}]; a recolour is not a new direction`);
+    if (key(dirs[i]) === key(dirs[j])) errs.push(`directions[${j}]: same face names and layout line as directions[${i}]; a recolour is not a new direction`);
   }
 
   if (!Array.isArray(d.compare) || d.compare.length < LIMITS.compare) errs.push(`compare: need at least ${LIMITS.compare} rows`);
@@ -118,6 +122,13 @@ function dataUri(abs) {
 function committable(abs) {
   try { execFileSync('git', ['-C', dirname(abs), 'check-ignore', '-q', abs], { stdio: 'ignore' }); return false; }
   catch (e) { return e.status === 1; }
+}
+
+// Paths that would put other sites' screenshots where git can commit them: each real reference
+// image, and the PDF when it holds at least one. Placeholders are the agent's own drawings.
+export function riskyPaths(d, base, outAbs, isCommittable = committable) {
+  const shots = d.refs.filter(r => !r.placeholder).map(r => resolve(base, r.image));
+  return (shots.length ? [outAbs, ...shots] : []).filter(isCommittable);
 }
 
 function loadPlaywright() {
@@ -154,13 +165,19 @@ async function withPage(fn, origin = null) {
   if (blocked.length) console.error(`moodboard_pdf: blocked ${blocked.length} outside request(s), first: ${blocked[0]}`);
 }
 
-async function build(dataPath, out) {
+async function build(dataPath, out, allowTracked = false) {
   const base = dirname(resolve(dataPath));
   let d;
   try { d = JSON.parse(readFileSync(dataPath, 'utf8')); }
   catch (e) { console.error(`moodboard_pdf: cannot read ${dataPath}: ${e.message}`); process.exit(2); }
   const errs = validate(d, base);
   if (errs.length) { console.error(errs.map(e => `invalid: ${e}`).join('\n')); process.exit(1); }
+  const outAbs = resolve(out);
+  const risky = riskyPaths(d, base, outAbs);
+  if (risky.length && !allowTracked) {
+    console.error(`moodboard_pdf: stop: ${risky.length} path(s) with other sites' screenshots are in a git work tree and not ignored. Add the folder to .gitignore, or pass --allow-tracked. Paths:\n${risky.join('\n')}`);
+    process.exit(1);
+  }
 
   const payload = {
     ...d,
@@ -168,7 +185,6 @@ async function build(dataPath, out) {
     directions: d.directions.map(x => ({ ...x, screen: dataUri(resolve(base, x.screen)) })),
     fonts: (d.fonts || []).map(f => ({ family: f.family, url: pathToFileURL(resolve(base, f.file)).href })),
   };
-  const outAbs = resolve(out);
   let pages = 0;
   await withPage(async page => {
     await page.goto(pathToFileURL(TEMPLATE).href);
@@ -179,8 +195,7 @@ async function build(dataPath, out) {
   const mb = statSync(outAbs).size / 1e6;
   console.log(`moodboard_pdf: wrote ${outAbs} (${pages} pages, ${mb.toFixed(2)} MB)`);
   if (mb > 3) console.error('moodboard_pdf: over 3 MB; use smaller or JPEG screenshots');
-  const risky = [outAbs, ...d.refs.filter(r => !r.placeholder).map(r => resolve(base, r.image))].filter(committable);
-  if (risky.length) console.error(`moodboard_pdf: warning: ${risky.length} file(s) with other sites' screenshots sit in a git work tree and are not ignored, first: ${risky[0]}`);
+  if (risky.length) console.error(`moodboard_pdf: warning: --allow-tracked given; ${risky.length} path(s) with other sites' screenshots can be committed, first: ${risky[0]}`);
 }
 
 async function shot(target, out, width = 1440, height = 900) {
@@ -220,11 +235,19 @@ function selfTest() {
   if (checkPreset(preset, 'rule-sheet').length) { console.error('self-test failed: sample preset'); process.exit(1); }
   if (!checkPreset(preset.replace('## Motion', '## Movement'), 'rule-sheet').some(e => e.includes('sections'))) { console.error('self-test failed: missing section not found'); process.exit(1); }
   if (!checkPreset(preset.replace('origin:', 'source:'), 'rule-sheet').some(e => e.includes('origin'))) { console.error('self-test failed: missing key not found'); process.exit(1); }
-  console.log('self-test ok (13 cases)');
+  const out = resolve(base, 'out.pdf');
+  if (riskyPaths(copy(), base, out, () => true).length) { console.error('self-test failed: placeholders only, nothing is risky'); process.exit(1); }
+  d = copy(); delete d.refs[2].placeholder;
+  const risky = riskyPaths(d, base, out, () => true);
+  if (risky.length !== 2 || risky[0] !== out || risky[1] !== resolve(base, d.refs[2].image)) { console.error(`self-test failed: real screenshot in a committable folder not found: ${risky}`); process.exit(1); }
+  if (riskyPaths(d, base, out, () => false).length) { console.error('self-test failed: ignored folder flagged'); process.exit(1); }
+  console.log('self-test ok (16 cases)');
 }
 
-const [a, b, c, ...rest] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const allowTracked = argv.includes('--allow-tracked');
+const [a, b, c, ...rest] = argv.filter(x => x !== '--allow-tracked');
 if (a === '--self-test') selfTest();
 else if (a === '--shot' && b && c) await shot(b, c, ...rest);
-else if (a && b && !a.startsWith('--')) await build(a, b);
-else { console.error('usage: moodboard_pdf.mjs <data.json> <out.pdf> | --shot <page.html|url> <out.png> [width] [height] | --self-test'); process.exit(2); }
+else if (a && b && !a.startsWith('--')) await build(a, b, allowTracked);
+else { console.error('usage: moodboard_pdf.mjs <data.json> <out.pdf> [--allow-tracked] | --shot <page.html|url> <out.png> [width] [height] | --self-test'); process.exit(2); }

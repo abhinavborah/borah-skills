@@ -5,13 +5,13 @@ Use this mode when no preset fits and the user asks for something new. Agents re
 The output is fixed:
 
 - one PDF, A4 landscape, built by `scripts/moodboard_pdf.mjs <data.json> <out.pdf>` from `assets/moodboard/moodboard.html`;
-- at least 6 references that the agent opened, each with its link and the date it was opened (the script accepts 6 to 8, so they fit one page at a readable size; keep the best 8);
+- 6 to 8 references that the agent opened, each with its link and the date it was opened (8 is the most that fits one page at a readable size; if you opened more, keep the best 8);
 - 2 or 3 directions; each has a preset file in the preset schema, palette swatches with hex values, a type specimen and one sample screen as an image;
 - screenshots of other sites stay on the user's machine. They never go into a repo, a commit or a publish.
 
 ## 0. Set up a private work folder
 
-Make one folder in the user's project that git ignores, for example `.design-research/<YYYY-MM-DD>/`. Add it to `.gitignore` first, then put everything in it: `data.json`, `refs/` (screenshots), `screens/` (sample screens), `presets/` (draft preset files) and the PDF. The script warns when the PDF or a reference screenshot sits in a git work tree and is not ignored. Treat that warning as a stop.
+Make one folder in the user's project that git ignores, for example `.design-research/<YYYY-MM-DD>/`. Add it to `.gitignore` first, then put everything in it: `data.json`, `refs/` (screenshots), `screens/` (sample screens), `presets/` (draft preset files) and the PDF. The script stops with exit 1, before it writes the PDF, when a reference screenshot (any ref without `placeholder: true`) or the PDF that holds it sits in a git work tree and is not ignored. Fix the folder; do not reach for `--allow-tracked`. That flag is only for a folder the user has confirmed is never committed.
 
 ## 1. Read the brief
 
@@ -76,7 +76,7 @@ Write rejected sources in your notes with the reason. Do not put them in the PDF
 
 Form 2 or 3 directions. Each is a full preset: it fills the preset schema in `references/presets/` (frontmatter `id`, `name`, `modes`, `fits`, `does_not_fit`, `origin`; sections Look in one line, Tokens, Type, Layout, Motion, Signature move, Bans, Checks). Write each draft to `presets/<id>.md` in the private folder.
 
-Directions must differ on more than colour. Each pair must differ on at least two of: type (families or roles), layout (the unit of the page and where the picture sits), the picture treatment, and the one answer to interaction. The script rejects two directions with the same type and the same layout.
+Directions must differ on more than colour. Each pair must differ on at least two of: type (families or roles), layout (the unit of the page and where the picture sits), the picture treatment, and the one answer to interaction. The script catches only the plain case: two directions with the same face names and the same `layout` line (it ignores case and outer spaces). A reworded layout line passes the script, so you still review each pair by eye against this rule.
 
 Tie each direction to the brief and to at least two references. Say which in the preset's `origin` line, without private names.
 
@@ -87,7 +87,7 @@ Tie each direction to the brief and to at least two references. Say which in the
 - No Inter on slate, no hero with three equal cards, no centred headline over a dark mesh.
 - Every claim of what a reference shows comes from opening it. If you did not see it, do not write it.
 - Every number on a sample screen is real or marked `TODO(owner)`.
-- One display face and one mono per direction; one accent per mode.
+- At most two text faces per direction that differ at a glance, plus a mono for labels or data (F20 in `references/floor.md`); one accent per mode.
 - The floor in `references/floor.md` applies to every direction, as to every preset.
 
 ## 4. Build one sample screen per direction
@@ -110,13 +110,15 @@ Fill `data.json` in the shape of `assets/moodboard/sample.json`:
 - `compare`: at least 3 rows, each a `label` and one value per direction;
 - `fonts` (optional): `family` and a local `file` for faces that are not on the system.
 
+Name the face you propose in `name` and its real license in `license`, for example `OFL-1.1`. Prefer faces that can be self-hosted. `family` may end in system faces, but only as a fallback for rendering. When the named face is neither installed nor in `fonts`, the PDF draws the fallback and its type row says so. The sample does this: it names OFL faces that are not in the repo.
+
 Then run:
 
 ```sh
 node scripts/moodboard_pdf.mjs .design-research/<date>/data.json .design-research/<date>/moodboard.pdf
 ```
 
-The script needs playwright or playwright-core from the environment: set `NODE_PATH`, or `PW_DIR` to a `node_modules` folder. It uses playwright's chromium, then an installed Chrome. Exit 1 means invalid data (each problem on its own line); exit 2 means no playwright or no browser. It blocks every request that is not a local file, so fonts must be system faces or local files.
+The script needs playwright or playwright-core from the environment: set `NODE_PATH`, or `PW_DIR` to a `node_modules` folder. It uses playwright's chromium, then an installed Chrome. Exit 1 means invalid data (each problem on its own line) or screenshots in a folder git can commit (step 0); exit 2 means no playwright or no browser. It blocks every request that is not a local file, so fonts must be system faces or local files.
 
 The PDF has 5 or 6 pages: a cover with the brief in one line, one page of references, one page per direction, and a page that compares them. Before you send it, render each page (`pdftoppm -r 60 -png moodboard.pdf p`) and look at each one. Check that no text is cut off, every image loaded, and the file is under 3 MB.
 
