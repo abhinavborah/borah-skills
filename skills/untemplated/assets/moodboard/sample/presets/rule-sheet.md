@@ -26,8 +26,8 @@ A printed rule sheet: four exact numbers set large, one line of words each, and 
 
 ## Type
 
-- Display: Charter (system face on macOS; Bitstream Charter has a free license for other systems). Numbers and title, 76 to 96 px.
-- Mono: Menlo or the system mono. Labels and navigation, 15 to 17 px.
+- Display: Source Serif 4 (OFL-1.1, self-hosted). Numbers and title, 76 to 96 px.
+- Mono: IBM Plex Mono (OFL-1.1, self-hosted). Labels and navigation, 15 to 17 px.
 
 ## Layout
 

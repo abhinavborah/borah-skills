@@ -48,7 +48,7 @@ h2 { font: 400 22pt/1.1 var(--serif); margin: 1mm 0 4mm; }
 }
 .ref { display: flex; flex-direction: column; min-height: 0; gap: 1mm; overflow: hidden; }
 .ref figcaption > * { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.ref .shot { flex: 1 1 auto; min-height: 14mm; border: 0.3mm solid var(--hair); background: #EEE; overflow: hidden; }
+.ref .shot { flex: none; aspect-ratio: 2 / 1; border: 0.3mm solid var(--hair); background: #EEE; overflow: hidden; }
 .ref .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
 .ref .t { font-weight: 700; font-size: 9pt; -webkit-line-clamp: 2; }
 .ref .meta { font: 8.5pt/1.3 var(--mono); color: var(--dim); -webkit-line-clamp: 2; }

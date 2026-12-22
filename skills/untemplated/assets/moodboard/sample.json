@@ -88,8 +88,8 @@
         {"name": "accent", "hex": "#C2361F"}
       ],
       "type": [
-        {"role": "display", "name": "Charter", "family": "Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif", "license": "system face; Bitstream Charter free", "sample": "25 words. 5%. 2 s. 390 px."},
-        {"role": "mono", "name": "Menlo", "family": "Menlo, Consolas, 'DejaVu Sans Mono', monospace", "license": "system face", "sample": "back at rest after the pointer leaves"}
+        {"role": "display", "name": "Source Serif 4", "family": "'Source Serif 4', Charter, 'Iowan Old Style', Georgia, serif", "license": "OFL-1.1", "sample": "25 words. 5%. 2 s. 390 px."},
+        {"role": "mono", "name": "IBM Plex Mono", "family": "'IBM Plex Mono', Menlo, Consolas, monospace", "license": "OFL-1.1", "sample": "back at rest after the pointer leaves"}
       ],
       "screen": "sample/screen-rule-sheet.svg",
       "preset": "sample/presets/rule-sheet.md",
@@ -109,8 +109,8 @@
         {"name": "accent", "hex": "#9FD3B5"}
       ],
       "type": [
-        {"role": "display", "name": "Avenir Next Condensed", "family": "'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif", "license": "system face on macOS; OFL condensed grotesk elsewhere", "sample": "untemplated"},
-        {"role": "mono", "name": "Menlo", "family": "Menlo, Consolas, 'DejaVu Sans Mono', monospace", "license": "system face", "sample": "03 still at rest"}
+        {"role": "display", "name": "Barlow Condensed", "family": "'Barlow Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif", "license": "OFL-1.1", "sample": "untemplated"},
+        {"role": "mono", "name": "JetBrains Mono", "family": "'JetBrains Mono', Menlo, Consolas, monospace", "license": "OFL-1.1", "sample": "03 still at rest"}
       ],
       "screen": "sample/screen-specimen.svg",
       "preset": "sample/presets/specimen.md",
@@ -130,8 +130,8 @@
         {"name": "accent", "hex": "#1F4FD1"}
       ],
       "type": [
-        {"role": "display", "name": "Helvetica Neue", "family": "'Helvetica Neue', Helvetica, Arial, sans-serif", "license": "system face on macOS; OFL neo-grotesk elsewhere", "sample": "The same page, made for its subject."},
-        {"role": "mono", "name": "Courier New", "family": "'Courier New', Courier, monospace", "license": "system face", "sample": "after: checked, L1 to L6 pass"}
+        {"role": "display", "name": "Public Sans", "family": "'Public Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif", "license": "OFL-1.1", "sample": "The same page, made for its subject."},
+        {"role": "mono", "name": "Courier Prime", "family": "'Courier Prime', 'Courier New', monospace", "license": "OFL-1.1", "sample": "after: checked, L1 to L6 pass"}
       ],
       "screen": "sample/screen-split-proof.svg",
       "preset": "sample/presets/split-proof.md",
