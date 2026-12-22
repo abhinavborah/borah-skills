@@ -57,7 +57,7 @@ Check: measured (L2)
 F14. No horizontal overflow at any width or in any state.
 Check: measured (L3)
 
-F15. A page uses the width of a wide screen: no max-width cap that leaves an empty band at a side of the viewport at 1440 px.
+F15. A page uses the width of a wide screen: no uneven empty band at a side of the viewport at 1440 px. A column pinned to one side fails, a centred reading column passes.
 Check: measured (L4)
 
 F16. One item leads each view and takes the space: an empty half of a screen is unfinished, and a grid of equal rounded cards with shadows is the template look.

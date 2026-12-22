@@ -97,6 +97,10 @@ Grain: one 220 px SVG tile, `feTurbulence type="fractalNoise" baseFrequency="1.3
 
 Print pack: the light values only, `print-color-adjust: exact`, page ground `--muted` (`#faf9f6`).
 
+Names that mean something else here: `--accent` is a pale surface (the shadcn meaning) and `--ink` is the dark-section ground. In DESIGN.md write `--ground` = `--background`, `--ink` = `--foreground`, `--dim` = `--muted-foreground`, `--accent` = `--amber-ink` (the one strong colour, the brick), `--line` = `--border`.
+
+Modes: the `.dark` class above must meet F26. Follow the system setting on first load, give one switch, let a stored choice win, and set the class from a script in the head before first paint, so the wrong mode never flashes.
+
 ## Type
 
 | Face | Role | Size | License |
@@ -128,15 +132,17 @@ Small and purposeful. Easing `cubic-bezier(0.16, 1, 0.3, 1)` unless stated.
 
 | Name | What it does | Time |
 |---|---|---|
-| rise | content arrives: opacity 0 and 8 px down | 420 ms, 40 ms stagger |
-| pen | the brick underline draws once, like a reviewer's pen | 700 ms, `cubic-bezier(0.65, 0, 0.35, 1)`, 500 ms delay |
-| ink-in | a highlight fills behind quoted source text | 700 ms (240 ms after a jump to a quote) |
-| land | a slip lands | 520 ms |
-| press | the seal is pressed, only after a new approval | 360 ms |
+| rise | content arrives: 8 px down only, opacity stays 1 | 420 ms, 40 ms stagger |
+| pen | the brick underline draws once, like a reviewer's pen; the word shows without it | 700 ms, `cubic-bezier(0.65, 0, 0.35, 1)`, 500 ms delay |
+| ink-in | a highlight fills behind quoted source text, an answer to a jump | 240 ms |
+| land | a slip lands, an answer to an action | 280 ms |
+| press | the seal is pressed, only after a new approval | 280 ms |
 | gap-in | the dashed gap fills as it scrolls into view (scroll timeline; end state without support) | scroll-driven |
 | buttons | press scale 0.98; arrow moves 4 px on hover | 200 ms ease-out |
 
-Reduced motion sets every animation and transition to 0.01 ms. No `rise` on table rows or other frequent views. Jumps to a quote are instant, never a smooth scroll through a long file. The source app also ran a 28 s endless drift on the hero painting; the floor (F27) forbids motion at rest, so leave it out.
+This table meets the floor. Content shows on the first paint (F31): `rise` moves content but never starts it at opacity 0. Every answer (`ink-in`, `land`, `press`, buttons) takes under 300 ms (F29). The source app ran `rise` from opacity 0, `ink-in` at 700 ms, `land` at 520 ms and `press` at 360 ms; do not copy those values.
+
+Reduced motion sets every animation and transition to 0.01 ms, and sets `animation: none` on `gap-in`, because the duration override does not stop a scroll timeline. No scroll-linked motion runs under reduced motion. No `rise` on table rows or other frequent views. Jumps to a quote are instant, never a smooth scroll through a long file. The source app also ran a 28 s endless drift on the hero painting; the floor (F27) forbids motion at rest, so leave it out.
 
 ## Signature move
 
@@ -165,6 +171,6 @@ Paintings: public-domain works (Turner, ter Borch in the source) carry the only 
 
 ## Checks
 
-- Layout: `L1` (every section spans the content width), `L2` (columns end level), `L4` (no empty band on app pages at 1440), `L6` (first screen shows the product and stays under 60 words), `L5` (body contrast in both modes), `L3` (no sideways scroll).
-- Floor: `F3` to `F6` (first screen, headline, real product picture, one large key number), `F8` (qualifier said once), `F10` (sources are links), `F11` (designed not-found page), `F12`, `F13`, `F15` (width, level columns, no cap), `F20` (two faces that differ), `F24` and `F25` (one strong colour, soft gradients and grain), `F27` and `F29` (still at rest, small motion), `F32` and `F34` (paintings and icons credited), `F36` and `F37` (documents in this system, fixed PDF footers), `F38` and `F39` (video).
+- Layout: `L1` (every section spans the content width), `L2` (columns end level), `L4` (no uneven empty band on app pages at 1440), `L6` (first screen shows the product and stays under 60 words), `L5` (body contrast in both modes), `L3` (no sideways scroll).
+- Floor: `F3` to `F6` (first screen, headline, real product picture, one large key number), `F8` (qualifier said once), `F10` (sources are links), `F11` (designed not-found page), `F12`, `F13`, `F15` (width, level columns, no cap), `F17` (met with the two named shadows only: `--shadow-control` on buttons and inputs, `--shadow-sheet` on paper sheets; nothing else boxed at rest), `F20` (two faces that differ), `F24` and `F25` (one strong colour, soft gradients and grain), `F27` and `F29` (still at rest, small motion), `F32` and `F34` (paintings and icons credited), `F36` and `F37` (documents in this system, fixed PDF footers), `F38` and `F39` (video).
 - Print: render each PDF page and confirm the footer starts at the same height on every page and no page number touches content.

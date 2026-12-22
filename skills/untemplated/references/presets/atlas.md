@@ -95,5 +95,5 @@ Print: 8 x 8 ordered (Bayer) dither, one texture sample per cell, cell a whole n
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll at any width), `L5` (body contrast), `L6` (first screen holds a picture and few words).
+- Layout: `L3` (no sideways scroll at any width), `L5` (body contrast), `L6` with `--words 25` (first screen holds a picture and at most 25 words).
 - Floor: `F27` (still at rest), `F28` (one local pointer effect, back within 2 s), `F17` (no box at rest), `F21` and `F22` (title in one family, no stroke), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (real picture), `F33` (font licenses).

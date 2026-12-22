@@ -92,5 +92,5 @@ Point at a word and it is cut where the data cuts it (for a tokenizer, its token
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll), `L5` (body contrast in both modes), `L6` (first screen holds the picture and few words), `L1` on the project entry.
+- Layout: `L3` (no sideways scroll), `L5` (body contrast in both modes), `L6` with `--words 25` (first screen holds the picture and at most 25 words), `L1` on the project entry.
 - Floor: `F1` (every mark traced to the data), `F27` (still at rest), `F28` (cut stays local, back within 2 s), `F22` (no stroke on type), `F26` (two modes, no flash), `F30` (reduced motion), `F33` (font licenses).

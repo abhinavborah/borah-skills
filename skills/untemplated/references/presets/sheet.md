@@ -100,5 +100,5 @@ At rest nothing marks a picture. When the pointer, a finger or keyboard focus en
 
 ## Checks
 
-- Layout: `L3` (no sideways scroll; sheet height is capped by width), `L5` (words on ground and on print), `L6` (first sheet holds a picture and few words).
+- Layout: `L3` (no sideways scroll; sheet height is capped by width), `L5` (words on ground and on print), `L6` with `--words 25` (first sheet holds a picture and at most 25 words).
 - Floor: `F27` (still at rest; grain never moves), `F28` (one ring, back within 2 s), `F23` (words on ground and print), `F26` (two modes, no flash), `F30` (reduced motion), `F32` (the subject's own photos), `F33` (font license).

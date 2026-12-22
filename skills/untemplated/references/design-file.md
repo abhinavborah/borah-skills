@@ -16,7 +16,7 @@ updated: <YYYY-MM-DD>
 # <Project> design
 
 ## Direction
-- Source: one of `preset <id>`, `combination <id> + <id>` (say which part comes from each), or `new direction <name>` (moodboard file, date, the option picked).
+- Source: one of `preset <id>`, `combination <id> + <id>` (say which part comes from each), or `new direction <name>` (moodboard file, date, the option picked, preset file `./<id>.md` saved next to this file).
 - Look in one line: <what a visitor sees first, and why it fits the subject>
 - Modes: <persuade, operate, read or experience>
 - Signature move: <the one idea that carries the page>
@@ -88,7 +88,7 @@ updated: 2026-12-22
 # Pennywort design
 
 ## Direction
-- Source: new direction "Seed packet", moodboard of 2026-12-20, option B.
+- Source: new direction "Seed packet", moodboard of 2026-12-20, option B, preset file `./seed-packet.md`.
 - Look in one line: a seed packet in the hand; a warm paper ground, one tomato red, and the real lending shelf as the first picture.
 - Modes: operate, persuade
 - Signature move: each seed is a packet card with its real photo, grow dates and the number of packets left set large.
