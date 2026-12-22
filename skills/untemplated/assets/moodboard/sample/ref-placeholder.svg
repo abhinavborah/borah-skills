@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- Drawn by hand for the sample. A real moodboard puts the local screenshot here. -->
+  <rect width="1600" height="1000" fill="#ECEAE4"/>
+  <g stroke="#B9B5AA" stroke-width="2" fill="none">
+    <rect x="40" y="40" width="1520" height="920"/>
+    <line x1="40" y1="40" x2="1560" y2="960"/>
+    <line x1="1560" y1="40" x2="40" y2="960"/>
+  </g>
+  <rect x="470" y="430" width="660" height="140" fill="#ECEAE4"/>
+  <text x="800" y="490" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="44" fill="#55524A">placeholder</text>
+  <text x="800" y="545" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="30" fill="#77736A">the screenshot stays local</text>
+</svg>
