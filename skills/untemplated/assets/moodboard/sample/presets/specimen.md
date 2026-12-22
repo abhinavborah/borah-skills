@@ -26,8 +26,8 @@ A type specimen: one condensed word across the full width, the twelve rules belo
 
 ## Type
 
-- Display: Avenir Next Condensed Bold on macOS; a free condensed grotesk under the OFL elsewhere. The name only, sized to the full width.
-- Mono: Menlo or the system mono. The rules and labels, 15 px.
+- Display: Barlow Condensed Bold (OFL-1.1, self-hosted). The name only, sized to the full width.
+- Mono: JetBrains Mono (OFL-1.1, self-hosted). The rules and labels, 15 px.
 
 ## Layout
 

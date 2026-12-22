@@ -7,7 +7,7 @@
     </pattern>
   </defs>
   <rect width="1440" height="900" fill="#F4F1EA"/>
-  <g font-family="Menlo, Consolas, monospace" font-size="15" fill="#1B1A17">
+  <g font-family="'IBM Plex Mono', Menlo, Consolas, monospace" font-size="15" fill="#1B1A17">
     <text x="72" y="64">untemplated</text>
     <text x="980" y="64">presets</text>
     <text x="1080" y="64">floor</text>
@@ -15,21 +15,21 @@
     <text x="1250" y="64">source</text>
   </g>
   <line x1="72" y1="88" x2="1368" y2="88" stroke="#1B1A17" stroke-width="1"/>
-  <g font-family="Charter, 'Iowan Old Style', Georgia, serif" fill="#1B1A17">
+  <g font-family="'Source Serif 4', Charter, 'Iowan Old Style', Georgia, serif" fill="#1B1A17">
     <text x="72" y="220" font-size="76">A page that</text>
     <text x="72" y="306" font-size="76">holds still.</text>
   </g>
-  <text x="72" y="360" font-family="Charter, 'Iowan Old Style', Georgia, serif" font-size="22" fill="#6B675E">Design rules for agents, each one measured.</text>
+  <text x="72" y="360" font-family="'Source Serif 4', Charter, 'Iowan Old Style', Georgia, serif" font-size="22" fill="#6B675E">Design rules for agents, each one measured.</text>
   <rect x="72" y="420" width="520" height="380" fill="url(#dots)"/>
   <rect x="72" y="420" width="520" height="380" fill="none" stroke="#1B1A17" stroke-width="1"/>
-  <text x="72" y="830" font-family="Menlo, Consolas, monospace" font-size="13" fill="#6B675E">a checked page at 1440 px, printed 1-bit</text>
-  <g font-family="Charter, 'Iowan Old Style', Georgia, serif" fill="#1B1A17">
+  <text x="72" y="830" font-family="'IBM Plex Mono', Menlo, Consolas, monospace" font-size="13" fill="#6B675E">a checked page at 1440 px, printed 1-bit</text>
+  <g font-family="'Source Serif 4', Charter, 'Iowan Old Style', Georgia, serif" fill="#1B1A17">
     <text x="720" y="240" font-size="96">25</text>
     <text x="720" y="420" font-size="96">5%</text>
     <text x="720" y="600" font-size="96" fill="#C2361F">2 s</text>
     <text x="720" y="780" font-size="96">390</text>
   </g>
-  <g font-family="Menlo, Consolas, monospace" font-size="17" fill="#1B1A17">
+  <g font-family="'IBM Plex Mono', Menlo, Consolas, monospace" font-size="17" fill="#1B1A17">
     <text x="930" y="230">words on the first screen</text>
     <text x="930" y="410">of the viewport may change</text>
     <text x="930" y="590" fill="#C2361F">back at rest after the pointer leaves</text>

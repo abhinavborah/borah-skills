@@ -84,7 +84,7 @@
 
 <template id="t-type">
   <div class="row">
-    <p class="label"><span data-k="role"></span>: <span data-k="name"></span>, <span data-k="license"></span></p>
+    <p class="label"><span data-k="role"></span>: <span data-k="name"></span>, <span data-k="license"></span><span class="fb" hidden>; not installed here, so this page shows a fallback face</span></p>
     <p class="aa">Aa Gg 0123</p>
     <p class="line" data-k="sample"></p>
   </div>
@@ -110,6 +110,17 @@ function put(root, values) {
   }
 }
 function clone(id) { return document.getElementById(id).content.firstElementChild.cloneNode(true); }
+// True when a system face of that name exists: text in it measures differently from a generic family.
+function installed(name) {
+  const c = document.createElement('canvas').getContext('2d');
+  const s = 'mmmmmmmmmmlli0Oo@#WwQq';
+  return ['monospace', 'serif', 'sans-serif'].some(g => {
+    c.font = '40px ' + g;
+    const w = c.measureText(s).width;
+    c.font = '40px ' + JSON.stringify(name) + ', ' + g;
+    return c.measureText(s).width !== w;
+  });
+}
 
 window.fillMoodboard = function (d) {
   const main = document.getElementById('pages');
@@ -155,6 +166,7 @@ window.fillMoodboard = function (d) {
       put(row, t);
       row.querySelector('.aa').style.fontFamily = t.family;
       row.querySelector('.line').style.fontFamily = t.family;
+      row.querySelector('.fb').hidden = (d.fonts || []).some(f => f.family === t.name) || installed(t.name);
       el.querySelector('.specimen').appendChild(row);
     }
     el.querySelector('.screen img').src = x.screen;

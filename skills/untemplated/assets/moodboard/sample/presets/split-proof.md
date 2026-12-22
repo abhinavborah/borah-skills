@@ -26,8 +26,8 @@ A proof print split in two: the templated page on the left in halftone, the same
 
 ## Type
 
-- Display: Helvetica Neue Bold on macOS; a free neo-grotesk under the OFL elsewhere. Headline 54 px.
-- Mono: Courier New or the system mono. Captions, 15 to 16 px.
+- Display: Public Sans Bold (OFL-1.1, self-hosted). Headline 54 px.
+- Mono: Courier Prime (OFL-1.1, self-hosted). Captions, 15 to 16 px.
 
 ## Layout
 

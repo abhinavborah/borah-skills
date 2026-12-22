@@ -8,20 +8,20 @@
     </pattern>
   </defs>
   <rect width="1440" height="900" fill="#111312"/>
-  <g font-family="Menlo, Consolas, monospace" font-size="14" fill="#8C8A83">
+  <g font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="14" fill="#8C8A83">
     <text x="64" y="56">presets / floor / checks / source</text>
     <text x="1376" y="56" text-anchor="end">light / dark</text>
   </g>
-  <text x="56" y="330" font-family="'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif" font-weight="700" font-size="280" textLength="1312" lengthAdjust="spacingAndGlyphs" fill="#E8E6DF">untemplated</text>
+  <text x="56" y="330" font-family="'Barlow Condensed', 'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif" font-weight="700" font-size="280" textLength="1312" lengthAdjust="spacingAndGlyphs" fill="#E8E6DF">untemplated</text>
   <line x1="64" y1="392" x2="1376" y2="392" stroke="#3A3D3B" stroke-width="1"/>
-  <g font-family="Menlo, Consolas, monospace" font-size="15" fill="#E8E6DF">
+  <g font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="15" fill="#E8E6DF">
     <text x="64" y="450">01 real content only</text>
     <text x="64" y="480">02 few words first</text>
     <text x="64" y="510" fill="#9FD3B5">03 still at rest</text>
     <text x="64" y="540">04 one local answer</text>
     <text x="400" y="450">05 springy out, soft back</text>
     <text x="400" y="480">06 printed pictures</text>
-    <text x="400" y="510">07 one display face, one mono</text>
+    <text x="400" y="510">07 two faces at most, plus a mono</text>
     <text x="400" y="540">08 one ground, one ink, one accent</text>
     <text x="64" y="600">09 two designed modes</text>
     <text x="64" y="630">10 a phone design</text>
@@ -30,5 +30,5 @@
   </g>
   <line x1="64" y1="516" x2="230" y2="516" stroke="#9FD3B5" stroke-width="2"/>
   <rect x="860" y="430" width="516" height="400" fill="url(#grain)"/>
-  <text x="860" y="858" font-family="Menlo, Consolas, monospace" font-size="13" fill="#8C8A83">a page under check, idle for 2 s: 0 frames</text>
+  <text x="860" y="858" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="13" fill="#8C8A83">a page under check, idle for 2 s: 0 frames</text>
 </svg>
