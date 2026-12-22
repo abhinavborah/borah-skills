@@ -61,6 +61,7 @@ Skills use `${CLAUDE_SKILL_DIR}` and AskUserQuestion; each skill tells Codex wha
 | `demo-pitch` | Prepare the demo, pitch and submission, including a UI polish pass for the demo path. |
 | `plain-writing` | Write or humanize text in plain technical English: clear sentence rules, AI tells to remove, and a checker script. |
 | `draft-pr` | Write a pull request with proof (failing then passing test, real output, screenshots), scan it for private data, and open it as a draft after a yes. |
+| `untemplated` | Opinionated design: pick a preset, combine presets, or have agents research a new direction as a moodboard PDF. A taste floor and measured layout checks apply to every page, app screen and document. |
 
 ### Ghost mode
 
