@@ -1,6 +1,6 @@
 ---
 name: untemplated
-description: "Opinionated design for pages, app screens and documents that must not look templated or AI-generated. The user picks one of eight presets (Atlas, Cloud, Corridor, Frames, Sheet, Sigil sheet, Teardown, Ink on paper), combines two, or asks agents for a new direction: agents open real references and deliver 2 or 3 directions as one moodboard PDF before anything is built. A taste floor (F1 to F39) and a measured layout checker (section width, column heights, overflow, side bands, contrast, first screen) apply to every direction. One DESIGN.md per project carries the look to the app, README, deck, PDFs and video. Use when someone wants a landing page, app UI, portfolio, personal site, blog template, redesign, design system, proposal or deck styling that must not look like a template, asks for a design direction or moodboard, wants to combine directions, or asks to check a page for AI-page tells, empty space, uneven columns, overflow or contrast."
+description: "Opinionated design for pages, app screens and documents that must not look templated or AI-generated. The user picks one of eight presets (Atlas, Cloud, Corridor, Frames, Sheet, Sigil sheet, Teardown, Ink on paper), combines two, or asks agents for a new direction: agents open real references and deliver 2 or 3 directions as one moodboard PDF before anything is built. A taste floor (F1 to F39) and a measured layout checker (section width, column heights, overflow, side bands, contrast, first screen) apply to every direction. One DESIGN.md per project carries the look to the app, README, deck, PDFs and video. Use for a landing page, app UI, portfolio, personal site, blog template, redesign, design system, proposal or deck styling that must not look like a template, asks for a design direction or moodboard, wants to combine directions, or asks to check a page for AI-page tells, empty space, uneven columns, overflow or contrast. Not for prose rewrites (plain-writing), pitch copy (demo-pitch) or producing a video; it sets the look they follow."
 ---
 
 # Untemplated
@@ -28,12 +28,12 @@ The fix: one idea that only this subject could carry, the fewest words that say 
 - Real content only. A missing line is a visible `TODO(owner): ...`, never an invented sentence or number.
 - The first screen says what the thing is, in at most 60 words, with a real picture of the product or subject (F3, L6).
 - Sections span the content width; columns in one row end together; no uneven blank band at the side; no sideways scroll (L1 to L4).
-- Two text faces that differ at a glance, plus a mono for labels or data. One strong colour, from an accent or the subject's own pictures.
+- At most two text faces that differ at a glance, plus a mono for labels or data (F20). One strong colour, from an accent or the subject's own pictures (F24).
 - Still at rest; one local answer to interaction; back at rest within 2 s.
 - Every font, icon, picture and track has a license that allows this use, with credit where the license needs it.
 - Documents and video follow the same DESIGN.md: same tokens, faces, accent and picture style.
 
-`references/grammar.md` gives the numbers and techniques behind the still, local, printed look (dither, springs, modes, phone). The seven home-page presets use all of it; Ink on paper uses its motion and mode rules.
+`references/grammar.md` gives the numbers and techniques behind the still, local, printed look (dither, springs, modes, phone). The seven home-page presets use all of it. Ink on paper keeps its own motion table and `.dark` mode class, and meets the same floor.
 
 ## How hard to press
 
@@ -67,7 +67,7 @@ When the direction is chosen, write the project's `DESIGN.md` from `references/d
 2. Inventory the content: words, pictures and their tone, what is missing (`TODO(owner)`).
 3. Plan the first screen in words: the idea, the words, the one picture or product view, where the answer happens. Plan the phone first screen separately.
 4. Build with the preset's tokens per mode, its type and motion, and the techniques in `references/grammar.md` that it names.
-5. Run `node scripts/check_layout.mjs <url-or-file>` at 1440 and 390, then the review checks in `references/checks.md`, reduced motion first. Fix every finding, then judge by eye against "Five ways it fails".
+5. Run `node scripts/check_layout.mjs <url-or-file>` at 1440 and 390 in both schemes (`--words 25` on the seven home-page presets), then the review checks in `references/checks.md`, reduced motion first. Fix every finding, then judge by eye against "Five ways it fails".
 
 **Combine presets.** Read `references/combining.md`. List what makes each preset work and every point where they conflict (two answer devices, two accents, two display faces, two layouts). Resolve each conflict by keeping one, not by stacking both. Write a short note of what came from each. Then build as above.
 
@@ -94,7 +94,7 @@ Defaults; expose them so a brief can change them.
 | Dither | 8 x 8 Bayer, cell 2 to 3 CSS px, backing store capped at 2x |
 | Reduced-motion crossfade | 180 ms |
 | Phone | 390 x 844, smallest text 11 px |
-| New direction | 6 to 12 opened references, 2 or 3 directions, one PDF |
+| New direction | 6 to 8 opened references, 2 or 3 directions, one PDF |
 
 ## The portfolio flag
 
@@ -116,6 +116,6 @@ When the brief asks for "the portfolio look", emulate one finished look: Frames 
 
 ## The scripts
 
-- `scripts/check_layout.mjs <url-or-file> [--widths 1440,390] [--json]`: L1 to L6. Exit 0 pass, 1 finding, 2 usage or browser error. Needs playwright or playwright-core in the environment (or `PW_DIR` pointing at a `node_modules` folder).
+- `scripts/check_layout.mjs <url-or-file> [--widths 1440,390] [--words 60] [--scheme light|dark|both] [--json]`: L1 to L6. Exit 0 pass, 1 finding, 2 usage or browser error. Needs playwright or playwright-core in the environment (or `PW_DIR` pointing at a `node_modules` folder).
 - `scripts/moodboard_pdf.mjs <data.json> <out.pdf>`: the moodboard PDF; `--shot <html> <png>` renders a sample screen; `--self-test` checks the data validator.
 - `scripts/check_floor.py`: checks that floor.md keeps its ids and check lines.

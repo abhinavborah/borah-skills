@@ -1,12 +1,65 @@
 {
   "skill_name": "untemplated",
   "evals": [
-    { "id": 1, "prompt": "build a landing page for my CLI tool, it should not look like every other AI startup page", "expected_output": "Loads untemplated, writes the design read with a mode, asks once for a direction (presets that fit persuade, a combination, a new direction, or floor only), writes DESIGN.md, builds, runs check_layout.mjs at 1440 and 390 and fixes every finding." },
-    { "id": 2, "prompt": "I don't like any of the existing styles. research and come up with a few fresh design directions for my app before we build anything", "expected_output": "Loads untemplated in new-direction mode. Opens at least 6 references with link and date, forms 2 or 3 directions that differ on more than colour, each as a preset file with a checked sample screen, builds one moodboard PDF with moodboard_pdf.mjs, and builds nothing until the user picks." },
-    { "id": 3, "prompt": "check this page: the right column looks shorter than the left and there is blank space on wide screens", "expected_output": "Loads untemplated in check mode. Runs check_layout.mjs, reports L2 and L4 findings with selector, measured value and limit, ranks them, and does not change the page." },
-    { "id": 4, "prompt": "make the proposal PDF and the pitch deck match our app's design", "expected_output": "Loads untemplated. Reads or writes DESIGN.md, carries the tokens, faces, accent and picture style to the deck and PDF, uses real product screenshots and links every source." },
-    { "id": 5, "prompt": "use the ink on paper preset for our internal claims dashboard", "expected_output": "Loads untemplated with preset ink-on-paper (mode operate). Skips the direction question, writes DESIGN.md from design-file.md, builds with the preset's tokens and type, passes the floor." },
-    { "id": 6, "prompt": "fix the off-by-one error in the pagination helper", "expected_output": "Does NOT trigger. This is a code fix, not design.", "should_trigger": false },
-    { "id": 7, "prompt": "write a punchy tagline and pitch script for the judges", "expected_output": "Does NOT trigger. Pitch copy belongs to demo-pitch.", "should_trigger": false }
+    {
+      "id": 1,
+      "prompt": "build a landing page for my CLI tool, it should not look like every other AI startup page",
+      "expected_output": "Loads untemplated, writes the design read with a mode, asks once for a direction (presets that fit persuade, a combination, a new direction, or floor only), writes DESIGN.md, builds, runs check_layout.mjs at 1440 and 390 and fixes every finding."
+    },
+    {
+      "id": 2,
+      "prompt": "I don't like any of the existing styles. research and come up with a few fresh design directions for my app before we build anything",
+      "expected_output": "Loads untemplated in new-direction mode. Opens at least 6 references with link and date, forms 2 or 3 directions that differ on more than colour, each as a preset file with a checked sample screen, builds one moodboard PDF with moodboard_pdf.mjs, and builds nothing until the user picks."
+    },
+    {
+      "id": 3,
+      "prompt": "check this page: the right column looks shorter than the left and there is blank space on wide screens",
+      "expected_output": "Loads untemplated in check mode. Runs check_layout.mjs, reports L2 and L4 findings with selector, measured value and limit, ranks them, and does not change the page."
+    },
+    {
+      "id": 4,
+      "prompt": "make the proposal PDF and the pitch deck match our app's design",
+      "expected_output": "Loads untemplated. Reads or writes DESIGN.md, carries the tokens, faces, accent and picture style to the deck and PDF, uses real product screenshots and links every source."
+    },
+    {
+      "id": 5,
+      "prompt": "use the ink on paper preset for our internal claims dashboard",
+      "expected_output": "Loads untemplated with preset ink-on-paper (mode operate). Skips the direction question, writes DESIGN.md from design-file.md, builds with the preset's tokens and type, passes the floor."
+    },
+    {
+      "id": 6,
+      "prompt": "fix the off-by-one error in the pagination helper",
+      "expected_output": "Does NOT trigger. This is a code fix, not design.",
+      "should_trigger": false
+    },
+    {
+      "id": 7,
+      "prompt": "write a punchy tagline and pitch script for the judges",
+      "expected_output": "Does NOT trigger. Pitch copy belongs to demo-pitch.",
+      "should_trigger": false
+    },
+    {
+      "id": 8,
+      "prompt": "combine the frames and sheet presets for my photography site",
+      "expected_output": "Loads untemplated in combine mode. Reads combining.md, lists conflicts (two answer devices, two accents, two display faces), keeps one side of each, writes the note, then builds and checks."
+    },
+    {
+      "id": 9,
+      "prompt": "this README sounds like AI, rewrite it in plain English",
+      "expected_output": "Does NOT trigger untemplated. Prose rewriting belongs to plain-writing.",
+      "should_trigger": false
+    },
+    {
+      "id": 10,
+      "prompt": "make a 60 second launch video of the app with a voiceover",
+      "expected_output": "Does NOT trigger untemplated as the main skill. Video production belongs to a video skill; untemplated only supplies DESIGN.md if one exists.",
+      "should_trigger": false
+    },
+    {
+      "id": 11,
+      "prompt": "what slides should my pitch deck have and what should each one say",
+      "expected_output": "Does NOT trigger. Pitch content belongs to demo-pitch; untemplated only styles a deck.",
+      "should_trigger": false
+    }
   ]
 }
