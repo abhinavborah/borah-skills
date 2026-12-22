@@ -1,6 +1,6 @@
 # The portfolio look
 
-Use only when the brief asks for "the portfolio look". It emulates one finished page (Frames + Atlas): its faces, tokens, print, motion and layout rules. Look only: never a person's name, photos, greeting, copy or link words. The subject's own content fills it.
+Use only when the brief asks for "the portfolio look". It emulates one finished page that joins two presets: screen one is `presets/frames.md`, screen two is `presets/atlas.md`. Read both for print, springs and bans. This file holds only what the joined page changes: its faces, tokens, layout and moves. Look only: never a person's name, photos, greeting, copy or link words. The subject's own content fills it.
 
 ## Layout
 
