@@ -24,7 +24,7 @@ The rules in SKILL.md with their numbers and techniques. Values come from built 
 
 ## Type
 
-- One display face and one mono (or pixel) face per page. A third face only for a script the others do not cover.
+- At most two text faces that differ at a glance, such as a serif and a grotesk. A mono (or pixel) face for labels or data may be a third face, and one more only for a script the others do not cover (floor F20).
 - A name or title is one family. Contrast inside it from size, weight or width only.
 - **Large type over a picture, without a stroke.** Measured on a line engraving and a tonal photo (share of letter-edge tiles at 3:1 or better):
   - Work in every capture: solid plate (hides 10 to 22 percent of the picture), clearing mask (changes 2 to 14 percent, no hard edge), backdrop dim (reads as a panel), tone budget (picture stays visible at lower contrast).
