@@ -73,7 +73,7 @@ The rules in SKILL.md with their numbers and techniques. Values come from built 
 
 ## Layout
 
-- One idea per screen. The first screen is the idea and at most 25 words; everything else is below or behind an answer.
+- One idea per screen. The first screen is the idea and at most 25 words on the seven home-page presets (the floor limit for every page is 60, F3); everything else is below or behind an answer.
 - No dead regions: an empty half of the first screen is unfinished, not calm. Space is for the one picture or object to run large, often off an edge.
 - Nothing boxed at rest: no cards, borders, outlines or shadows around items. Hairline rules between text blocks are fine.
 - No numbered eyebrows, `1 / 4` counters, scroll cues or corner numbers.

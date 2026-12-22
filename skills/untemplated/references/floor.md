@@ -74,7 +74,7 @@ Check: review
 
 ## Type and colour
 
-F20. Use at most two faces, plus one only for a script they do not cover, and the two differ at a glance, such as a serif and a grotesk, or a proportional face and a mono.
+F20. Use at most two text faces that differ at a glance, such as a serif and a grotesk. A mono for labels or data may be a third face, and one more only for a script the others do not cover.
 Check: review
 
 F21. A name or title is set in one family. Contrast inside it comes only from size, weight or width.
@@ -86,7 +86,7 @@ Check: review
 F23. Body text has a contrast of at least 4.5:1 against its ground, in both modes.
 Check: measured (L5)
 
-F24. One strong colour, chosen for the subject, carries the identity: plain neutral ink alone is bland, and a second loud colour or a colour on every icon is noise.
+F24. One strong colour, chosen for the subject, carries the identity. It can be an accent or the subject's own pictures (a painting, a photo). Plain neutral ink with neither is bland, and a second loud colour or a colour on every icon is noise.
 Check: review
 
 F25. Soft gradients and fine grain are fine when they serve the ground. Stock looks are out: a purple-to-blue blob, glass on every surface, a centred headline over a dark mesh, Inter on slate.
