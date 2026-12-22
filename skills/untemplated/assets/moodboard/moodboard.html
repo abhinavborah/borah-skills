@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moodboard</title>
+<link rel="stylesheet" href="moodboard.css">
+</head>
+<body>
+<main id="pages"></main>
+
+<template id="t-cover">
+  <section class="page cover">
+    <div class="body">
+      <p class="kicker">New direction, moodboard</p>
+      <div>
+        <h1 data-k="title"></h1>
+        <p class="brief" data-k="brief"></p>
+      </div>
+      <div>
+        <dl>
+          <dt>Date</dt><dd data-k="date"></dd>
+          <dt>By</dt><dd data-k="by"></dd>
+          <dt>References</dt><dd data-k="refCount"></dd>
+          <dt>Directions</dt><dd data-k="dirNames"></dd>
+        </dl>
+        <p class="ask">Pick one direction, combine two, or reject them all and say why. Nothing is built until you answer.</p>
+      </div>
+    </div>
+    <footer class="foot"><span data-k="title"></span><span class="pn"></span></footer>
+  </section>
+</template>
+
+<template id="t-refs">
+  <section class="page refs">
+    <p class="kicker">References opened, each with its link and the date it was opened</p>
+    <div class="body"><div class="grid"></div></div>
+    <footer class="foot"><span data-k="title"></span><span class="pn"></span></footer>
+  </section>
+</template>
+
+<template id="t-ref">
+  <figure class="ref">
+    <div class="shot"><img alt=""></div>
+    <figcaption>
+      <p class="t" data-k="title"></p>
+      <p class="meta"><span data-k="url"></span><br>opened <span data-k="date"></span>, <span data-k="kind"></span></p>
+      <p class="seen" data-k="seen"></p>
+      <p class="why" data-k="why"></p>
+      <p class="ph" hidden>placeholder image; the real screenshot stays local</p>
+    </figcaption>
+  </figure>
+</template>
+
+<template id="t-dir">
+  <section class="page dir">
+    <p class="kicker">Direction <span data-k="n"></span></p>
+    <div class="body">
+      <div class="left">
+        <h2 data-k="name"></h2>
+        <p class="look" data-k="look"></p>
+        <div class="swatches"></div>
+        <div class="specimen"></div>
+        <dl class="facts">
+          <dt>Layout</dt><dd data-k="layout"></dd>
+          <dt>Fits</dt><dd data-k="fits"></dd>
+          <dt>Does not fit</dt><dd data-k="does_not_fit"></dd>
+          <dt>Checks</dt><dd data-k="checks"></dd>
+          <dt>Preset</dt><dd class="mono" data-k="preset"></dd>
+        </dl>
+      </div>
+      <div class="right">
+        <div class="screen"><img alt=""></div>
+        <p class="cap">Sample screen, 1440 x 900</p>
+      </div>
+    </div>
+    <footer class="foot"><span data-k="title"></span><span class="pn"></span></footer>
+  </section>
+</template>
+
+<template id="t-swatch">
+  <div class="swatch"><div class="chip"></div><p class="n" data-k="name"></p><p class="h" data-k="hex"></p></div>
+</template>
+
+<template id="t-type">
+  <div class="row">
+    <p class="label"><span data-k="role"></span>: <span data-k="name"></span>, <span data-k="license"></span></p>
+    <p class="aa">Aa Gg 0123</p>
+    <p class="line" data-k="sample"></p>
+  </div>
+</template>
+
+<template id="t-compare">
+  <section class="page compare">
+    <p class="kicker">The directions side by side</p>
+    <div class="body">
+      <table><thead><tr><th></th></tr></thead><tbody></tbody></table>
+      <p class="ask">Answer with one of: pick a direction by name, combine two (say what to keep from each), or reject and say what is missing. The chosen direction becomes a preset file.</p>
+    </div>
+    <footer class="foot"><span data-k="title"></span><span class="pn"></span></footer>
+  </section>
+</template>
+
+<script>
+// Filled by scripts/moodboard_pdf.mjs. Every value goes in as text, never as HTML.
+function put(root, values) {
+  for (const el of root.querySelectorAll('[data-k]')) {
+    const v = values[el.dataset.k];
+    if (v !== undefined) el.textContent = v;
+  }
+}
+function clone(id) { return document.getElementById(id).content.firstElementChild.cloneNode(true); }
+
+window.fillMoodboard = function (d) {
+  const main = document.getElementById('pages');
+  if (d.fonts && d.fonts.length) {
+    const css = d.fonts.map(f => '@font-face{font-family:' + JSON.stringify(f.family) + ';src:url(' + JSON.stringify(f.url) + ');}').join('');
+    document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
+  }
+  const common = { title: d.title };
+
+  const cover = clone('t-cover');
+  put(cover, { ...common, brief: d.brief, date: d.date, by: d.by,
+    refCount: d.refs.length + ' opened', dirNames: d.directions.map(x => x.name).join(', ') });
+  main.appendChild(cover);
+
+  const refs = clone('t-refs');
+  put(refs, common);
+  const grid = refs.querySelector('.grid');
+  const cols = d.refs.length <= 6 ? 3 : 4;
+  grid.style.setProperty('--cols', cols);
+  grid.style.setProperty('--rows', Math.ceil(d.refs.length / cols));
+  for (const r of d.refs) {
+    const el = clone('t-ref');
+    put(el, r);
+    el.querySelector('img').src = r.image;
+    el.querySelector('img').alt = 'Screenshot of ' + r.title;
+    el.querySelector('.ph').hidden = !r.placeholder;
+    grid.appendChild(el);
+  }
+  main.appendChild(refs);
+
+  d.directions.forEach((x, i) => {
+    const el = clone('t-dir');
+    put(el, { ...common, ...x, n: (i + 1) + ' of ' + d.directions.length });
+    for (const s of x.swatches) {
+      const sw = clone('t-swatch');
+      put(sw, s);
+      sw.querySelector('.chip').style.background = s.hex;
+      el.querySelector('.swatches').appendChild(sw);
+    }
+    for (const t of x.type) {
+      const row = clone('t-type');
+      put(row, t);
+      row.querySelector('.aa').style.fontFamily = t.family;
+      row.querySelector('.line').style.fontFamily = t.family;
+      el.querySelector('.specimen').appendChild(row);
+    }
+    el.querySelector('.screen img').src = x.screen;
+    el.querySelector('.screen img').alt = 'Sample screen for ' + x.name;
+    main.appendChild(el);
+  });
+
+  const cmp = clone('t-compare');
+  put(cmp, common);
+  const head = cmp.querySelector('thead tr');
+  for (const x of d.directions) {
+    const th = document.createElement('th');
+    th.textContent = x.name;
+    const strip = document.createElement('div');
+    strip.className = 'strip';
+    for (const s of x.swatches) {
+      const sp = document.createElement('span');
+      sp.style.background = s.hex;
+      strip.appendChild(sp);
+    }
+    th.appendChild(strip);
+    head.appendChild(th);
+  }
+  const body = cmp.querySelector('tbody');
+  for (const row of d.compare) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = row.label;
+    tr.appendChild(th);
+    for (const v of row.values) {
+      const td = document.createElement('td');
+      td.textContent = v;
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  main.appendChild(cmp);
+
+  const pages = main.querySelectorAll('.page');
+  pages.forEach((p, i) => { p.querySelector('.pn').textContent = (i + 1) + ' / ' + pages.length; });
+  return pages.length;
+};
+</script>
+</body>
+</html>

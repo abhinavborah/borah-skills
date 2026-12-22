@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <!-- Sample screen for the Split proof direction, drawn as SVG for the sample only. -->
+  <defs>
+    <pattern id="halftone" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#FFFFFF"/>
+      <circle cx="5" cy="5" r="2.2" fill="#0E0E0E"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="#FFFFFF"/>
+  <g font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" fill="#0E0E0E">
+    <text x="64" y="70" font-size="18" font-weight="700">untemplated</text>
+    <text x="1376" y="70" font-size="16" text-anchor="end">presets  floor  checks  source</text>
+  </g>
+  <rect x="64" y="120" width="640" height="560" fill="url(#halftone)"/>
+  <rect x="160" y="250" width="448" height="54" fill="#FFFFFF"/>
+  <rect x="104" y="440" width="170" height="150" fill="#FFFFFF"/>
+  <rect x="299" y="440" width="170" height="150" fill="#FFFFFF"/>
+  <rect x="494" y="440" width="170" height="150" fill="#FFFFFF"/>
+  <text x="64" y="712" font-family="'Courier New', Courier, monospace" font-size="16" fill="#0E0E0E">before: hero, blob, three equal cards</text>
+  <line x1="720" y1="120" x2="720" y2="680" stroke="#0E0E0E" stroke-width="1"/>
+  <g font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" fill="#0E0E0E">
+    <text x="768" y="200" font-size="54" font-weight="700">The same page,</text>
+    <text x="768" y="262" font-size="54" font-weight="700">made for its subject.</text>
+    <text x="768" y="320" font-size="20">Real words, one picture, one answer at a time.</text>
+  </g>
+  <rect x="768" y="370" width="420" height="260" fill="none" stroke="#0E0E0E" stroke-width="1"/>
+  <rect x="790" y="392" width="200" height="216" fill="url(#halftone)"/>
+  <rect x="1010" y="392" width="156" height="12" fill="#0E0E0E"/>
+  <rect x="1010" y="416" width="120" height="8" fill="#0E0E0E"/>
+  <rect x="1010" y="590" width="80" height="18" fill="#1F4FD1"/>
+  <text x="768" y="712" font-family="'Courier New', Courier, monospace" font-size="16" fill="#1F4FD1">after: checked, L1 to L6 pass</text>
+  <text x="64" y="840" font-family="'Courier New', Courier, monospace" font-size="15" fill="#555555">drag the line to compare; the page returns to the split at rest</text>
+</svg>

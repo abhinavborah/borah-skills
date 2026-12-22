@@ -1,0 +1,152 @@
+{
+  "title": "untemplated: home page",
+  "brief": "A home page for an open design skill that agents load to build pages that do not look templated.",
+  "date": "2026-12-22",
+  "by": "agent, new-direction mode",
+  "refs": [
+    {
+      "title": "The Met, image resources policy",
+      "url": "https://www.metmuseum.org/policies/image-resources",
+      "date": "2026-12-22",
+      "kind": "museum open access",
+      "seen": "Policy text: images of public-domain works are free to use under CC0 since 2017-02-07.",
+      "why": "A safe source of real pictures to print through a dither, with no license doubt.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Art Institute of Chicago, open access images",
+      "url": "https://www.artic.edu/open-access/open-access-images",
+      "date": "2026-12-22",
+      "kind": "museum open access",
+      "seen": "Public-domain images under CC0; the museum asks for an artist, title, date caption; a public API.",
+      "why": "The caption it asks for is a model for how a plate credits its picture.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Smithsonian Open Access",
+      "url": "https://www.si.edu/openaccess",
+      "date": "2026-12-22",
+      "kind": "museum open access",
+      "seen": "Over 5.2 million 2D and 3D items to download and reuse without asking, across its museums and archives.",
+      "why": "3D items suit a point-cloud direction; the scale means the subject's own object may be there.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Velvetyne",
+      "url": "https://velvetyne.fr/",
+      "date": "2026-12-22",
+      "kind": "type foundry",
+      "seen": "A libre type foundry; the home page lists its families. The license is not stated on the home page.",
+      "why": "Display faces with character that can be self-hosted; read each family's license file first.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Fonts In Use",
+      "url": "https://fontsinuse.com/",
+      "date": "2026-12-22",
+      "kind": "type archive",
+      "seen": "An archive of type in real work, old and new, each entry naming the typefaces.",
+      "why": "Shows how a face behaves in print and on screens before we pick it for the specimen.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Siteinspire",
+      "url": "https://www.siteinspire.com/",
+      "date": "2026-12-22",
+      "kind": "gallery",
+      "seen": "A curated showcase of sites by studios and makers, filtered by style and type, with one sponsored slot.",
+      "why": "Real sites, not templates; use it to find studios, then open their sites directly.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    },
+    {
+      "title": "Google Fonts, Open Font License",
+      "url": "https://fonts.google.com/knowledge/glossary/open_font_license",
+      "date": "2026-12-22",
+      "kind": "type license",
+      "seen": "A glossary entry on the SIL Open Font License.",
+      "why": "The license note each preset needs for its faces when they are not system faces.",
+      "image": "sample/ref-placeholder.svg",
+      "placeholder": true
+    }
+  ],
+  "directions": [
+    {
+      "id": "rule-sheet",
+      "name": "Rule sheet",
+      "look": "Four exact numbers set large, one line each, beside a 1-bit print of a checked page.",
+      "layout": "Two columns: title and print left, numbers on hairlines right.",
+      "swatches": [
+        {"name": "paper", "hex": "#F4F1EA"},
+        {"name": "ink", "hex": "#1B1A17"},
+        {"name": "dim", "hex": "#6B675E"},
+        {"name": "accent", "hex": "#C2361F"}
+      ],
+      "type": [
+        {"role": "display", "name": "Charter", "family": "Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif", "license": "system face; Bitstream Charter free", "sample": "25 words. 5%. 2 s. 390 px."},
+        {"role": "mono", "name": "Menlo", "family": "Menlo, Consolas, 'DejaVu Sans Mono', monospace", "license": "system face", "sample": "back at rest after the pointer leaves"}
+      ],
+      "screen": "sample/screen-rule-sheet.svg",
+      "preset": "sample/presets/rule-sheet.md",
+      "fits": "The skill's strongest material is its measured limits.",
+      "does_not_fit": "Readers who want to see a finished page before any numbers.",
+      "checks": "Sample drawing only; a real run lists the L1 to L6 result at 1440 and 390."
+    },
+    {
+      "id": "specimen",
+      "name": "Specimen",
+      "look": "One condensed word across the full width, the twelve rules below in mono, dark first.",
+      "layout": "Full-width name over a hairline; rules in two columns, one print right.",
+      "swatches": [
+        {"name": "paper", "hex": "#111312"},
+        {"name": "ink", "hex": "#E8E6DF"},
+        {"name": "dim", "hex": "#8C8A83"},
+        {"name": "accent", "hex": "#9FD3B5"}
+      ],
+      "type": [
+        {"role": "display", "name": "Avenir Next Condensed", "family": "'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif", "license": "system face on macOS; OFL condensed grotesk elsewhere", "sample": "untemplated"},
+        {"role": "mono", "name": "Menlo", "family": "Menlo, Consolas, 'DejaVu Sans Mono', monospace", "license": "system face", "sample": "03 still at rest"}
+      ],
+      "screen": "sample/screen-specimen.svg",
+      "preset": "sample/presets/specimen.md",
+      "fits": "A short name and a list of rules that can be shown in full.",
+      "does_not_fit": "The name breaks badly at 390; it needs a phone layout of its own.",
+      "checks": "Sample drawing only; a real run lists the L1 to L6 result at 1440 and 390."
+    },
+    {
+      "id": "split-proof",
+      "name": "Split proof",
+      "look": "A proof print in two halves: a templated page in halftone, the same content made right.",
+      "layout": "Two equal halves with one draggable hairline between them.",
+      "swatches": [
+        {"name": "paper", "hex": "#FFFFFF"},
+        {"name": "ink", "hex": "#0E0E0E"},
+        {"name": "dim", "hex": "#555555"},
+        {"name": "accent", "hex": "#1F4FD1"}
+      ],
+      "type": [
+        {"role": "display", "name": "Helvetica Neue", "family": "'Helvetica Neue', Helvetica, Arial, sans-serif", "license": "system face on macOS; OFL neo-grotesk elsewhere", "sample": "The same page, made for its subject."},
+        {"role": "mono", "name": "Courier New", "family": "'Courier New', Courier, monospace", "license": "system face", "sample": "after: checked, L1 to L6 pass"}
+      ],
+      "screen": "sample/screen-split-proof.svg",
+      "preset": "sample/presets/split-proof.md",
+      "fits": "The skill changes a page, and the change is the argument.",
+      "does_not_fit": "A visitor who has never seen a templated page will not read the left half.",
+      "checks": "Sample drawing only; a real run lists the L1 to L6 result at 1440 and 390."
+    }
+  ],
+  "compare": [
+    {"label": "Idea", "values": ["The numbers are the page", "The name is the page", "The change is the page"]},
+    {"label": "Layout", "values": ["Two columns, hairline rows", "Full-width word, list below", "Two halves, one split line"]},
+    {"label": "Type", "values": ["Serif display, mono", "Condensed grotesk, mono", "Neo-grotesk, typewriter mono"]},
+    {"label": "Pictures", "values": ["One 1-bit print", "One grain print", "Halftone before, clean after"]},
+    {"label": "Answer", "values": ["Row turns accent", "Rule turns accent, picture changes", "Drag the split"]},
+    {"label": "Mode first", "values": ["Light", "Dark", "Light"]},
+    {"label": "Risk", "values": ["Reads as a spec sheet", "Name overflow on phone", "Needs a drawn before page"]}
+  ]
+}
