@@ -23,3 +23,15 @@ jobs:
               python3 -I "$f" --self-test || exit 1
             fi
           done
+      - name: Node self-tests
+        env:
+          PW_DIR: ${{ runner.temp }}/pw/node_modules
+        run: |
+          # No browser download: the scripts fall back to the runner's installed Chrome.
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1.66.1
+          for f in $(git ls-files '*.mjs'); do
+            if grep -q 'self-test' "$f"; then
+              echo "== $f"
+              node "$f" --self-test || exit 1
+            fi
+          done
