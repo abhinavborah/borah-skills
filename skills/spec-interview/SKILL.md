@@ -1,6 +1,6 @@
 ---
 name: spec-interview
-description: Turn a vague idea into a testable spec by interviewing the user, or stress-test an existing plan before building. Use at the start of a project or feature, when requirements are unclear,. Writes docs/specs/<name>.md. Not for looking up facts (use research) or trying a design in code.
+description: Turn a vague idea into a testable spec by interviewing the user, or stress-test an existing plan before building. Use at the start of a project or feature, when requirements are unclear. Writes docs/specs/<name>.md. Not for looking up facts (use research) or trying a design in code.
 ---
 
 # Spec interview
