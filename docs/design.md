@@ -170,3 +170,12 @@ omp can orchestrate inside herdr. It waits with an async `bash` job (`async: tru
 - `research` ranked how strong a source is, but never checked that the source says what the claim says. An audit of the citations in `cropsgg/skills` at `cb40db1` found that 104 of 239 claim rows hold as written, 62 are overstated and 21 are unsupported. The new section 5 has three checks and one verdict per claim.
 - Its five "do not fail a claim by mistake" rules are the mistakes that our own first-pass checkers made. A second pass changed 21 of the 151 verdicts it re-checked.
 - `lint.py` cannot judge a claim. It now checks the shape of each `evals/evals.json`, because nothing runs those cases yet and a broken file would go unnoticed.
+
+## Addendum 2026-12-30: team-workflow sets up each worktree
+
+- A plain `git worktree` has no dependencies and no build output. In one real worktree, `node_modules` was missing and the app build needed a link made by hand. The ledger now takes an optional `setup` command per packet, and `spawn` runs it before the worker starts. Exit 16 means that setup failed or the port is in use.
+- Each worker has its own `PORT`. The steps are 10 apart, because some dev servers move to the next free port and would land on a neighbor's. The port comes from the packet's place in the ledger, so the brief can state it before `spawn` runs.
+- `spawn --packet` now requires `--plan`. An optional flag would let a run skip setup without a word.
+- `.env` and other secrets files are not copied without the user's yes, which the plan records. This is a written rule. No script enforces it.
+- The in-process path never calls `spawn`, so there the brief carries the setup, port and secrets rules.
+- Checked live on 2026-12-30 with herdr 0.9.5: a pane split with `--env PORT=4110` showed the value in its shell and in a child process (1 of 1). A full worker run with `setup` is not yet run live: only the self-test, which uses a fake herdr, has passed.

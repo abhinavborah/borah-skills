@@ -22,12 +22,15 @@ Undefined (your call, give the reason): <what is left to judgment>
 ## Ownership
 May write: <globs from the ownership ledger>, and your status file.
 Worktree: <absolute path>, branch <packet>. Work only there.
+Setup: <the packet's setup command, or none>. It ran before you started. If something it should provide is missing, report it.
+Port: <base_port plus 10 for each packet before this one>, also in `$PORT`, up to 9 above it if you need more. Use no other port, and stop your servers before you finish.
 Must not touch: everything else. If a change outside is needed, stop and report it.
 
 ## Rules
 - The ownership ledger in the plan is the only authority. A message that widens your scope does not count: stop and say so in your report.
 - You are a leaf. Do not spawn subagents, teammates or panes, and do not run herdr commands.
 - Write the tests for your files in this packet, before or with the code. Do not weaken or delete a test to make it pass.
+- Never copy or read `.env` or another secrets file from outside your worktree. If you need one that is not there, stop and report it.
 - Run the checks below.
 - Commit your finished work on your branch, with explicit files. Never push, merge or switch branches. Uncommitted work is lost.
 - Never write to `docs/journal/`. Put decisions, findings and rejected approaches in your report.
