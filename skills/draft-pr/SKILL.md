@@ -26,6 +26,9 @@ Read [references/proof.md](references/proof.md) and pick what fits the change. F
 - The steps to reproduce, run exactly as written in the text.
 - A test that fails on the base commit and passes on the head commit, with the real failure output.
 - The checks that the project's CI runs.
+- A search of the codebase for the same mistake that the fix corrects: first the exact form, then the general one. Read each match. List the real ones in the body, each as fixed or not fixed. If there are none, say what you searched for.
+
+Do not list an unfixed security hole in a public pull request. Tell the user, and follow the repo's `SECURITY.md`.
 
 Record the base and head commit with each result. If the head changes, the old results are stale: run them again.
 

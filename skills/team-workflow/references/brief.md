@@ -62,7 +62,8 @@ Adversarial review of <base-commit>..HEAD in <repo path> against the plan at <pl
 - Assume there are defects and find them. Do not trust reports, commit messages or comments; check them against code, tests and contract.
 - Read-only. The only file you may write is your status file. Do not edit, commit, delete or push, also not through the shell.
 - You are a leaf. Do not spawn subagents, teammates or panes.
-- Do not widen the scope. Name what you could not check.
+- Do not widen the scope, except for the search in the next rule. Name what you could not check.
+- After you confirm a defect, search the codebase for the same pattern: first the exact form, then the general one. Read each match before you report it. Report each real one as a separate finding, with `out-of-scope:` before the defect. Do not fix it. It does not change the verdict.
 - Run the tests and checks yourself when they exist.
 - One finding per line: path:line, severity (high, med, low), the defect, the evidence, the fix.
 

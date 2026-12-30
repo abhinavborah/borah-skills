@@ -179,3 +179,9 @@ omp can orchestrate inside herdr. It waits with an async `bash` job (`async: tru
 - `.env` and other secrets files are not copied without the user's yes, which the plan records. This is a written rule. No script enforces it.
 - The in-process path never calls `spawn`, so there the brief carries the setup, port and secrets rules.
 - Checked live on 2026-12-30 with herdr 0.9.5: a pane split with `--env PORT=4110` showed the value in its shell and in a child process (1 of 1). A full worker run with `setup` is not yet run live: only the self-test, which uses a fake herdr, has passed.
+
+## Addendum 2026-12-30: look for the same bug elsewhere
+
+- `reviewer` searches for the same pattern after a confirmed defect and reports each match as out-of-scope. It does not fix matches, and they do not change the verdict. The reviewer section of the `team-workflow` brief has the same rule, because herdr reviewers have no agent definition.
+- `draft-pr` does the search for a bug fix and lists the matches in the body, fixed or not. An unfixed security hole is the exception: a public pull request would disclose it.
+- Basis: the [variant analysis plugin](https://github.com/trailofbits/skills/tree/main/plugins/variant-analysis) from Trail of Bits, which goes from root cause to exact match, general pattern, triage and report (audit row C099, verified). The skills carry the rule and no citation.
