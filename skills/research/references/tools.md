@@ -40,4 +40,4 @@ Report the version, its release date, and whether the project is still maintaine
 
 ## Cost notes
 
-Search and scrape tools may spend credits. Probe with one result. Do not fetch many pages to answer something a highlight already answers.
+Search and scrape tools may spend credits. Probe with one result. Do not fetch many pages to answer something a highlight already answers. A source that the note cites is the exception: open it to check the claim.

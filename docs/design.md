@@ -164,3 +164,9 @@ omp can orchestrate inside herdr. It waits with an async `bash` job (`async: tru
 - `check_text.py` finds patterns a regex can find. Word lists go stale with each model release, so only dashes and private data are errors. The phrase list is a set of warnings, and its precision is unmeasured.
 - `draft-pr` covers proof, text and the approval gate. It does not own commit rules or test gates. A project skill with that job wins.
 - The rules in `draft-pr` come from one real contribution to an open source app on 2026-12-11. There, the draft showed test output from an older commit, a command differed from the one that ran, the steps to reproduce had not been run as written, two screenshots showed private details, and `origin` was the upstream repo.
+
+## Addendum 2026-12-30: research checks each claim against its source
+
+- `research` ranked how strong a source is, but never checked that the source says what the claim says. An audit of the citations in `cropsgg/skills` at `cb40db1` found that 104 of 239 claim rows hold as written, 62 are overstated and 21 are unsupported. The new section 5 has three checks and one verdict per claim.
+- Its five "do not fail a claim by mistake" rules are the mistakes that our own first-pass checkers made. A second pass changed 21 of the 151 verdicts it re-checked.
+- `lint.py` cannot judge a claim. It now checks the shape of each `evals/evals.json`, because nothing runs those cases yet and a broken file would go unnoticed.
