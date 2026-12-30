@@ -29,6 +29,13 @@ With this change (`<head commit>`):
 real output
 ```
 
+## Same mistake elsewhere
+
+For a bug fix. Searched for `<pattern>` at `<head commit>`:
+
+- `path:line`: fixed here.
+- `path:line`: not fixed, and why.
+
 ## How I checked it
 
 - `<command>`: passed, failed and skipped counts.

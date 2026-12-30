@@ -10,6 +10,8 @@ Rules (limits come from the Claude Code skills docs and the authoring guide):
   body        <= 500 lines
   links       relative links resolve; reference files do not link onward
   prose       no em dash and no spaced double hyphen in .md, .json, .py or .yml files
+  evals       evals/evals.json parses, names its skill, and each case has a unique id, a prompt
+              and an expected_output
   manifests   .codex-plugin/plugin.json matches .claude-plugin/plugin.json (name,
               description, keywords) and points at an existing skills folder
 """
@@ -67,6 +69,27 @@ def lint_skill(skill_dir):
     return errs
 
 
+def lint_evals(skill_dir):
+    path = skill_dir / "evals" / "evals.json"
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text())
+        name, cases = data["skill_name"], data["evals"]
+        ids = [c["id"] for c in cases]
+        empty = [c["id"] for c in cases if not (c.get("prompt") and c.get("expected_output"))]
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as e:
+        return [f"{path}: invalid evals file: {e!r}"]
+    errs = []
+    if name != skill_dir.name:
+        errs.append(f"{path}: skill_name '{name}' must equal directory '{skill_dir.name}'")
+    if len(ids) != len(set(ids)):
+        errs.append(f"{path}: duplicate eval ids")
+    if empty:
+        errs.append(f"{path}: evals {empty} need a prompt and an expected_output")
+    return errs
+
+
 def lint_prose(root):
     errs = []
     for f in [*root.rglob("*.md"), *root.rglob("*.json"), *root.rglob("*.py"), *root.rglob("*.yml")]:
@@ -112,7 +135,7 @@ def lint(root):
     errs = lint_prose(root) + lint_readme(root) + lint_manifests(root)
     for d in sorted((root / "skills").glob("*/")):
         if (d / "SKILL.md").exists():
-            errs += lint_skill(d)
+            errs += lint_skill(d) + lint_evals(d)
         else:
             errs.append(f"{d}: missing SKILL.md")
     return errs
@@ -127,8 +150,21 @@ def self_test():
 
     with tempfile.TemporaryDirectory() as t:
         good = Path(t) / "good"
-        make(good, "alpha")
+        evals = make(good, "alpha") / "evals" / "evals.json"
+        evals.parent.mkdir()
+        case = {"id": 1, "prompt": "p", "expected_output": "o"}
+        evals.write_text(json.dumps({"skill_name": "alpha", "evals": [case]}))
         assert lint(good) == [], lint(good)
+        for text, needle in (
+            ("{", "invalid evals file"),
+            ('{"skill_name": "alpha"}', "invalid evals file"),
+            (json.dumps({"skill_name": "beta", "evals": [case]}), "skill_name 'beta'"),
+            (json.dumps({"skill_name": "alpha", "evals": [case, case]}), "duplicate eval ids"),
+            (json.dumps({"skill_name": "alpha", "evals": [{"id": 1, "prompt": "p"}]}), "need a prompt"),
+        ):
+            evals.write_text(text)
+            out = "\n".join(lint(good))
+            assert needle in out, (needle, out)
 
     with tempfile.TemporaryDirectory() as t:
         bad = Path(t) / "bad"

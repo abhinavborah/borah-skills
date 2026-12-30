@@ -40,11 +40,15 @@ def g2re(glob):
     return re.compile(out + r"\Z")
 
 
-def load_plan(path):
+def load_ledger(path):
     m = re.search(r"```json ownership\n(.*?)\n```", Path(path).read_text(), re.S)
     if not m:
         sys.exit("plan has no ```json ownership block")
-    return json.loads(m.group(1))["packets"]
+    return json.loads(m.group(1))
+
+
+def load_plan(path):
+    return load_ledger(path)["packets"]
 
 
 def changed(repo, base, ref):

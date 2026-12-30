@@ -21,7 +21,7 @@ The plan and briefs live in the docs home, outside git by default, and are passe
 
 ## Dispatch
 
-1. For each packet, write a brief with the `session-handoff` skill (subagent kind). Then run the preflight again.
+1. For each packet, write a brief with the `session-handoff` skill (subagent kind). Then run the preflight again. In worktree mode nothing runs `setup` or sets `PORT` for the worker, so write three things into the brief: the packet's `setup` command, to run first and to stop and report if it fails; its port from the ledger; and the rule that `.env` and other secrets files are not copied without the user's yes.
 2. Start independent packets together with the Agent tool, one call each in a single message, with the plan's `worker_model` as the model (the reviewer gets `review_model`). Read-only packets run in place with `hack-kit:reviewer` or a plain agent.
 3. Name each subagent after its packet. Record the returned agent ID and time in the brief. Continue or correct a subagent by message instead of starting a new one.
 4. The dispatch prompt gives the brief's absolute path and the packet name only. The agent definition carries the rules.

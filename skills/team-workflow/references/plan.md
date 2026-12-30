@@ -37,14 +37,28 @@ Dispatch: herdr (or in-process `worktree` / `shared`)
 - api: `pnpm test api`
 - form: `pnpm test web`
 
+## Worktree setup
+- api, form: `pnpm install --frozen-lockfile` before the worker starts. guide: none.
+- Ports: base_port 4100, so api has 4100, form 4110 and guide 4120.
+
+## Secrets
+Not copied (default), or: `<file>` to `<packets>`, approved by <user> on <date>.
+
 ## Release boundary
 The user decides on push, merge to main, and publish.
 
 ```json ownership
-{"packets": {
-  "api":  {"may_write": ["src/api/invites/**", "tests/api/**"] },
-  "form": {"may_write": ["src/web/signup/**"]},
+{"base_port": 4100, "packets": {
+  "api":  {"may_write": ["src/api/invites/**", "tests/api/**"], "setup": "pnpm install --frozen-lockfile"},
+  "form": {"may_write": ["src/web/signup/**"], "setup": "pnpm install --frozen-lockfile"},
   "guide": {"may_write": ["docs/guides/invites.md"]}
 }}
 ```
 ````
+
+## Setup, ports and secrets
+
+- `setup` is optional: one shell command that makes a new worktree ready to build and test. `spawn` runs it there, with `PORT` set, before the worker starts. Use the lockfile form of the install command. A build link or a generated folder that git does not hold belongs here too.
+- `setup` must leave `git status` clean, or the ownership gate fails the packet later. It runs outside the worker's sandbox and permission rules, so the user must see it in the plan.
+- `base_port` is optional (default 4100). Each packet gets the base plus 10 for each packet before it in the ledger. Read-only workers start 500 above the base. Add new packets at the end, so that the ports of the others do not change. Give each run its own base if two runs can overlap.
+- Never copy `.env` or another secrets file without the user's yes. Ask at approval and write the answer under "Secrets". After a yes, put the copy in the `setup` of the packets that need it, and only for a file that git ignores: `git check-ignore -q .env && cp <absolute repo path>/.env .env && pnpm install --frozen-lockfile`.

@@ -2,8 +2,8 @@
 """Herdr mechanics for team-workflow: spawn workers in split panes, wait for them, tear them down.
 
 Usage: herdr_workers.py spawn --run DIR --from-pane ID [--repo DIR] [--base REF]
-                        (--packet NAME ... | --readonly NAME ...) --model M [--kind claude|codex|omp|agy]
-                        [--accept-trust]
+                        (--packet NAME ... --plan PLAN.md | --readonly NAME ... [--plan PLAN.md])
+                        --model M [--kind claude|codex|omp|agy] [--accept-trust]
        herdr_workers.py watch --run DIR [--timeout SEC] [--interval SEC] [--idle-polls N] [NAME ...]
        herdr_workers.py teardown --run DIR [--force] [NAME ...]
        herdr_workers.py --self-test
@@ -11,11 +11,15 @@ Usage: herdr_workers.py spawn --run DIR --from-pane ID [--repo DIR] [--base REF]
 DIR (the run dir) holds briefs/NAME.md, status/NAME.md and state.json. Keep it outside the repo.
 --packet makes a git worktree <main repo>.NAME on branch NAME and starts the worker there.
 --readonly starts the worker in the repo itself (reviewer, research).
+--plan names the plan with the `json ownership` ledger. A packet's optional "setup" command runs in its new
+worktree before the pane opens. Each packet gets its own port: "base_port" (default 4100) plus 10 for each packet
+before it in the ledger. Read-only workers start 500 above the base. The port is set as PORT in the pane.
 Before the first prompt, spawn checks that the worker is ready and not at a dialog. --accept-trust lets it
 answer Claude's folder trust dialog, which trusts that folder without a human look and enables the hooks,
 permissions and helpers it declares, and Claude's add-directory dialog for the run dir. No other dialog is
 answered. spawn has no default model. A notice that says "Closes in <n>s" is waited out.
-spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust or other dialog, blocked, or exited), not prompted.
+spawn exit codes: 0 prompt sent (may print PROMPT UNCONFIRMED), 1 error, 15 a worker is not ready (trust or other dialog, blocked, or exited), not prompted,
+16 the setup command failed or the worker's port is in use, no worker started.
 Rerun spawn with the same name.
 watch exit codes: 0 all done, 10 stalled, 11 blocked, 12 agent gone, 13 timeout, 14 idle without done,
 1 or 2 script error (read stderr).
@@ -30,15 +34,21 @@ import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I leaves the script's folder out
+from check_ownership import load_ledger
+
 NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
 RESERVED = {"docs", "swarm"}  # <repo>.docs is the docs home, <repo>.swarm holds run dirs
 MAX_LIVE = 5
+BASE_PORT, PORT_STEP = 4100, 10  # a step, because some dev servers move to the next free port when theirs is taken
+READONLY_PORTS = 500  # above the base, so a packet added to the ledger later cannot get a read-only worker's port
 DONE = re.compile(r"^STATUS: DONE\s*$", re.M)
 STALLED = re.compile(r"^STALLED:.*$", re.M)
 READY_POLLS = 30  # 1 s apart
@@ -80,6 +90,10 @@ class NotReady(Fail):
     code = 15
 
 
+class NotSetUp(Fail):
+    code = 16
+
+
 def must(run, argv):
     rc, out, err = run(argv)
     if rc:
@@ -116,9 +130,13 @@ def main_root(run, repo):
     return Path(common).parent
 
 
-def worktree(run, repo, name, base):
+def worktree_path(run, repo, name):
     root = main_root(run, repo)
-    path = root.parent / f"{root.name}.{name}"
+    return root.parent / f"{root.name}.{name}"
+
+
+def worktree(run, repo, name, base):
+    path = worktree_path(run, repo, name)
     if path.exists():  # resume or respawn: reuse only the worktree that is on this packet's branch
         rc, out, _ = run(["git", "-C", str(path), "rev-parse", "--abbrev-ref", "HEAD"])
         if rc or out.strip() != name:
@@ -126,6 +144,31 @@ def worktree(run, repo, name, base):
         return path
     must(run, ["git", "-C", str(repo), "worktree", "add", str(path), "-b", name, base])
     return path
+
+
+def port_for(state, ledger, name):
+    """A packet's port follows its place in the ledger, so the brief can state it before spawn."""
+    base, packets = ledger.get("base_port", BASE_PORT), list(ledger["packets"])
+    if name in packets:
+        return base + PORT_STEP * packets.index(name)
+    ports = state.setdefault("ports", {})
+    return ports.setdefault(name, base + READONLY_PORTS + PORT_STEP * len(ports))
+
+
+def port_in_use(port):
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        with contextlib.suppress(OSError), socket.socket(family, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            if s.connect_ex((host, port)) == 0:
+                return True
+    return False
+
+
+def set_up(run, path, command, port):
+    rc, out, err = run(["sh", "-c", 'cd "$1" && export PORT="$2" && eval "$3" </dev/null', "setup", str(path), str(port), command])
+    if rc:
+        tail = "\n".join((out + err).strip().splitlines()[-20:])
+        raise NotSetUp(f"setup failed in {path} (exit {rc}): {command}\n{tail}")
 
 
 def repo_state(run, repo):
@@ -164,7 +207,7 @@ def agent_args(kind, model, rundir, readonly):
     return ["--model", model, "--permission-mode", "auto", "--disallowedTools", *deny, "--add-dir", str(rundir)]
 
 
-def first_prompt(rundir, name, cwd, readonly, kind="claude"):
+def first_prompt(rundir, name, cwd, readonly, kind="claude", port=None):
     brief, status = rundir / "briefs" / f"{name}.md", rundir / "status" / f"{name}.md"
     writes = f"{status}" if readonly else f"files your brief lists under May write inside {cwd}, commits on your branch there, and {status}"
     return (
@@ -173,6 +216,7 @@ def first_prompt(rundir, name, cwd, readonly, kind="claude"):
         "Require plan approval before making changes. Report stalls and failures to the lead. "
         f"This run overrides that: you are a leaf (no subagents), and the user already approved the plan, so do not stop to ask before these writes: {writes}. "
         f"Read {brief} and execute it. Your name is {name}. Report only through {status} until it ends with STATUS: DONE."
+        + (f" Your port is {port} (also in $PORT), up to {port + PORT_STEP - 1} if you need more. Use no other port." if port else "")
         + (" Your write tool is denied: write that file with bash." if readonly and kind == "omp" else "")
     )
 
@@ -283,7 +327,7 @@ def wait_ready(run, sleep, name, pane, cwd, accept_trust, kind="claude"):
     raise NotReady(f"{name} not ready after {READY_POLLS} polls (status {status}): read pane {pane}")
 
 
-def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="HEAD", accept_trust=False, run=sh, sleep=time.sleep):
+def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="HEAD", accept_trust=False, run=sh, sleep=time.sleep, ledger=None, in_use=port_in_use):
     if not model:
         raise Fail("no model: pass --model with the plan's worker_model (review_model for the reviewer); there is no default")
     for n in names:
@@ -291,6 +335,8 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
             raise Fail(f"bad name {n!r}: use [a-z][a-z0-9_-], at most 32, and not {sorted(RESERVED)}")
         if not (rundir / "briefs" / f"{n}.md").is_file():
             raise Fail(f"missing brief {rundir / 'briefs' / (n + '.md')}")
+        if not readonly and n not in (ledger or {"packets": {}})["packets"]:
+            raise Fail(f"{n} is not in the plan's ownership ledger: pass --plan, and add the packet there first")
     state = load(rundir)
     live = panes(run)
     if own not in live:
@@ -310,7 +356,20 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
                 raise Fail(f"an agent named {name} is already running")
             if sum(1 for n in state["workers"] if n in running) >= MAX_LIVE:
                 raise Fail(f"{MAX_LIVE} workers are already running; tear down finished workers first")
-            cwd = Path(repo).resolve() if readonly else worktree(run, repo, name, base)
+            port = port_for(state, ledger or {"packets": {}}, name)
+            if in_use(port):
+                raise NotSetUp(f"port {port} for {name} is in use: stop what listens there, or change base_port in the plan")
+            if readonly:
+                cwd = Path(repo).resolve()
+            else:
+                command, passed = ledger["packets"][name].get("setup"), state.setdefault("setup", {})
+                if not worktree_path(run, repo, name).exists():
+                    passed.pop(name, None)
+                cwd = worktree(run, repo, name, base)
+                if command and passed.get(name) != command:
+                    set_up(run, cwd, command, port)
+                    passed[name] = command
+                    save(rundir, state)
             is_readonly = readonly
             before = None
             if readonly:  # a worker that died ungated keeps its record, so a respawn cannot hide its changes
@@ -320,15 +379,15 @@ def spawn(rundir, own, repo, names, readonly, kind="claude", model=None, base="H
                 status.replace(status.with_suffix(".prev.md"))
             live = panes(run)
             target, direction = split_target(own, [p for p in state["panes"] if p in live])
-            pane = herdr_json(run, "pane", "split", target, "--direction", direction, "--cwd", str(cwd), "--no-focus")["pane"]["pane_id"]
+            pane = herdr_json(run, "pane", "split", target, "--direction", direction, "--cwd", str(cwd), "--env", f"PORT={port}", "--no-focus")["pane"]["pane_id"]
             state["panes"].append(pane)
-            w = state["workers"][name] = {"pane": pane, "cwd": str(cwd), "kind": kind, "readonly": readonly, "branch": None if readonly else name, "prompted": False}
+            w = state["workers"][name] = {"pane": pane, "cwd": str(cwd), "kind": kind, "readonly": readonly, "branch": None if readonly else name, "port": port, "prompted": False}
             if before:
                 w["repo_before"] = before
             save(rundir, state)  # before the start, so a failed start still leaves a pane teardown knows about
             start_agent(run, sleep, name, kind, pane, agent_args(kind, model, rundir, readonly))
         wait_ready(run, sleep, name, pane, cwd, accept_trust, w["kind"])
-        rc, out, err = run(["herdr", "agent", "prompt", name, first_prompt(rundir, name, cwd, is_readonly, w["kind"]), "--wait", "--until", "working", "--until", "blocked", "--timeout", "30000"])
+        rc, out, err = run(["herdr", "agent", "prompt", name, first_prompt(rundir, name, cwd, is_readonly, w["kind"], w.get("port")), "--wait", "--until", "working", "--until", "blocked", "--timeout", "30000"])
         w["prompted"] = True  # also when unconfirmed: a resend could run the work twice
         save(rundir, state)
         note = "prompted" if not rc else f"PROMPT UNCONFIRMED, read the pane before resending: {(err or out).strip()}"
@@ -569,7 +628,8 @@ class FakeHerdr:
         return 2, "", "unknown"
 
 
-spawn_m = functools.partial(lambda *a, **kw: spawn(*a, **kw), model="m")  # self-test: spawn with a model
+# self-test: spawn with a model, a ledger and free ports
+spawn_m = functools.partial(lambda *a, **kw: spawn(*a, **kw), model="m", ledger={"packets": {"api": {}, "web": {}, "agy": {}}}, in_use=lambda port: False)
 
 
 def self_test():
@@ -671,9 +731,74 @@ def self_test():
         spawn_m(rundir, "w1:p1", repo, ["w6"], True, run=fake, sleep=nosleep)
         assert teardown(rundir, force=True, run=fake, sleep=nosleep) == 1
         assert set(fake.panes) == {"w1:p1", old}, fake.panes
+        setup_test(repo, Path(t).resolve() / "repo.swarm4", nosleep)
         startup_test(repo, Path(t).resolve() / "repo.swarm3", nosleep)
         readiness_test(repo, Path(t).resolve() / "repo.swarm2", nosleep)
     print("self-test ok")
+
+
+def setup_test(repo, rundir, nosleep):
+    """Setup command and ports: pass, fail, rerun, skip on respawn, busy port, packet not in the plan."""
+    (rundir / "briefs").mkdir(parents=True)
+    for n in ("one", "two", "bare", "ghost", "look", "look2"):
+        (rundir / "briefs" / f"{n}.md").write_text("x\n")
+    fake = FakeHerdr(str(repo))
+    count = 'echo "$PORT" >> setup.log'
+    plan = rundir / "plan.md"
+    plan.write_text("```json ownership\n" + json.dumps({"base_port": 5000, "packets": {
+        "one": {"may_write": [], "setup": count}, "two": {"may_write": [], "setup": "echo broken lockfile >&2; exit 3"}, "bare": {"may_write": []}}}) + "\n```\n")
+    ledger = load_ledger(plan)
+
+    def go(name, readonly=False, **kw):
+        fake.agents.clear()
+        spawn_m(rundir, "w1:p1", repo, [name], readonly, run=fake, sleep=nosleep, **{"ledger": ledger, **kw})
+
+    def refused(name, kind, needle, **kw):
+        before = len(fake.panes)
+        try:
+            go(name, **kw)
+            raise AssertionError(name)
+        except Fail as e:
+            assert type(e) is kind and needle in str(e), e
+        assert len(fake.panes) == before and not fake.agents, "no pane and no worker"
+
+    def pane_port(name):
+        cwd = load(rundir)["workers"][name]["cwd"]
+        return [c[c.index("--env") + 1] for c in fake.calls if c[1:3] == ["pane", "split"] and c[c.index("--cwd") + 1] == cwd][-1]
+
+    log = repo.parent / "repo.one" / "setup.log"
+    go("one")
+    assert log.read_text() == "5000\n" and pane_port("one") == "PORT=5000"
+    prompt = [c for c in fake.calls if c[1:4] == ["agent", "prompt", "one"]][0][4]
+    assert "Your port is 5000 (also in $PORT), up to 5009" in prompt, prompt
+    go("one")
+    assert log.read_text() == "5000\n", "a respawn skips setup that passed"
+    must(sh, ["git", "-C", str(repo), "worktree", "remove", "--force", str(log.parent)])
+    must(sh, ["git", "-C", str(repo), "branch", "-D", "one"])
+    go("one")
+    assert log.read_text() == "5000\n", "a new worktree is set up again"
+
+    refused("two", NotSetUp, "(exit 3)")
+    refused("two", NotSetUp, "broken lockfile")  # a rerun tries again
+    ledger["packets"]["two"]["setup"] = count
+    go("two")
+    assert (repo.parent / "repo.two" / "setup.log").read_text() == "5010\n"
+
+    refused("bare", NotSetUp, "port 5020 for bare is in use", in_use=lambda port: port == 5020)
+    go("bare")
+    assert pane_port("bare") == "PORT=5020" and not (repo.parent / "repo.bare" / "setup.log").exists()
+    refused("ghost", Fail, "not in the plan's ownership ledger")
+    refused("one", Fail, "pass --plan", ledger=None)
+
+    for name, port in (("look", 5500), ("look2", 5510), ("look", 5500)):
+        go(name, readonly=True)
+        assert load(rundir)["workers"][name]["port"] == port and pane_port(name) == f"PORT={port}", name
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        assert port_in_use(port)
+    assert not port_in_use(port)
 
 
 def startup_test(repo, rundir, nosleep):
@@ -876,6 +1001,7 @@ def cli(argv):
     g.add_argument("--packet", nargs="+")
     g.add_argument("--readonly", nargs="+")
     s.add_argument("--kind", choices=("claude", "codex", "omp", "agy"), default="claude")
+    s.add_argument("--plan", help="required with --packet: the plan file with the json ownership ledger")
     s.add_argument("--model", help="required: worker_model or review_model from the plan")
     s.add_argument("--accept-trust", action="store_true", help="accept Claude's folder trust and add-directory dialogs without a human look; the folder's hooks, permissions and helpers then apply without asking")
     w = sub.add_parser("watch")
@@ -893,7 +1019,7 @@ def cli(argv):
         raise Fail("HERDR_ENV is not 1: not inside a herdr pane")
     rundir = Path(a.run).resolve()
     if a.cmd == "spawn":
-        spawn(rundir, a.from_pane, a.repo, a.packet or a.readonly, bool(a.readonly), a.kind, a.model, a.base, a.accept_trust)
+        spawn(rundir, a.from_pane, a.repo, a.packet or a.readonly, bool(a.readonly), a.kind, a.model, a.base, a.accept_trust, ledger=load_ledger(a.plan) if a.plan else None)
         return 0
     if a.cmd == "watch":
         code, line = watch(rundir, a.names, a.timeout, a.interval, a.idle_polls)

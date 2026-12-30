@@ -22,14 +22,14 @@ sources:
 What was asked, and what decision it feeds.
 
 ## Findings
-Claims with their strength in brackets, cited by footnote.
-- Library X vA.B is the current stable release, published on a date. [primary][^nextjs-releases]
+Claims with their strength and their verdict in brackets, cited by footnote. Only verified claims go here, plus opinions marked as not-a-citation.
+- Library X vA.B is the current stable release, published on a date. [primary, verified][^nextjs-releases]
 
 ## Recommendation
 Options ranked, with the reason for the top one. Say what would change the ranking.
 
 ## Caveats
-Single-source claims, vendor posts, anything older than a year, license limits.
+Unverifiable claims, single-source claims, vendor posts, anything older than a year, license limits.
 
 ## Tool log
 | Tool | Status | Note |

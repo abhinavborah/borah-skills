@@ -51,13 +51,13 @@ If not, say so and work sequentially.
 
 ## 2. Plan
 
-Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides `worker_model`, `review_model`, the boundary contract, the ownership table, shared files, checks, dispatch path and release boundary.
+Write the plan to `docs/subagent-handoffs/plan_<timestamp>.md` with the template in [references/plan.md](references/plan.md), following the `okf-docs` skill. It decides `worker_model`, `review_model`, the boundary contract, the ownership table, shared files, checks, worktree setup, ports, secrets, dispatch path and release boundary.
 
-The ownership table is also a fenced `json ownership` block. It is the ledger the gate reads, and the only source of ownership. A scope change goes through you: edit the ledger and commit it before the worker continues. Never widen a worker's scope by message.
+The ownership table is also a fenced `json ownership` block. It is the ledger the gate and `spawn` read, and the only source of ownership. It also holds each packet's optional `setup` command and the run's `base_port`. A scope change goes through you: edit the ledger and commit it before the worker continues. Never widen a worker's scope by message.
 
 ## 3. Approve
 
-Show the plan: packet count, path, `review_model`. Ask the user to approve it with AskUserQuestion (omp: `ask`, see the omp orchestrator section of [references/herdr.md](references/herdr.md); in Codex, or without such a tool, ask in chat and wait). In the same question, ask how many workers to run in parallel, and preselect your recommendation with its reason: the packets that can start without waiting, capped at 5, or fewer when the ownership table leaves little real parallelism. Also ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write both answers into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
+Show the plan: packet count, path, `review_model`, and each `setup` command. If a packet needs `.env` or another secrets file, ask if it may be copied. Without a yes, it is not copied. Ask the user to approve it with AskUserQuestion (omp: `ask`, see the omp orchestrator section of [references/herdr.md](references/herdr.md); in Codex, or without such a tool, ask in chat and wait). In the same question, ask how many workers to run in parallel, and preselect your recommendation with its reason: the packets that can start without waiting, capped at 5, or fewer when the ownership table leaves little real parallelism. Also ask for `worker_model` with the host's options (Claude: `sonnet` or `haiku`; omp: a model id or a role such as `@smol`; Codex: a model id). Write the answers into the plan. Dispatch only in a turn after the approval arrives. Never ask and dispatch in the same turn.
 
 Then commit the skeleton: the contract files and the empty module layout every packet builds on. Commit it before any worktree exists, and keep its commit id as the base for the gate.
 
@@ -80,15 +80,17 @@ Read [references/herdr.md](references/herdr.md) before the first spawn.
 
 1. Make the run dir `<repo>.swarm/run_<timestamp>/` next to the repo, outside git. It is the ledger: briefs, status files, `state.json`, your findings. Note the plan path and base commit in `findings.md` there.
 2. Write `briefs/<packet>.md` per worker from [references/brief.md](references/brief.md).
-3. Spawn. The script makes each worktree, splits a pane, starts the worker, retries a busy pane, checks that the worker is ready and sends the first prompt, one worker at a time:
+3. Spawn. The script makes each worktree, runs the packet's `setup` in it, splits a pane with the worker's own `PORT`, starts the worker, retries a busy pane, checks that the worker is ready and sends the first prompt, one worker at a time:
 
 ```shell
-python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --model <worker_model> --packet <name> <name>
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --base <base-commit> --plan <plan-file> --model <worker_model> --packet <name> <name>
 ```
 
 Read-only work (research, audit) takes `--readonly <name>` in place of `--packet` and runs in the repo, without a worktree. Every spawn needs `--model`, also a respawn: take it from the plan. `--kind codex` starts Codex workers, `--kind omp` starts omp workers and `--kind agy` starts Antigravity CLI workers, not yet run live (see [references/herdr.md](references/herdr.md), "omp workers" and "agy workers"). The orchestrator's host sets the kind: an omp orchestrator starts every worker, reviewer included, with `--kind omp`, because `spawn` defaults to `--kind claude`. Never mix hosts in one run.
 
 Exit 15 means a worker got no prompt: it is at a folder trust dialog or another startup dialog (such as MCP server approval), is blocked or not ready, or exited. Later names were not started. Read the pane and tell the user. After the dialog is answered, run the same `spawn` again: it continues that worker, or restarts one that exited. Drop names that were already prompted.
+
+Exit 16 means the packet's `setup` failed or its port is in use. No worker was started for it, and later names were not started. Read the output, fix the cause, and run the same `spawn` again without the names that were already prompted. A changed `setup` command is a plan change: tell the user.
 
 A notice that says `Closes in <n>s` is waited out. `--accept-trust` is opt-in: `spawn` accepts Claude's folder trust dialog and its add-directory dialog itself. This grants folder trust without a human look, so add it only when the user agreed. Accepting also enables the hooks, permissions and helpers the folder declares. These will apply without asking. No other dialog is ever answered.
 
@@ -153,7 +155,7 @@ On a conflict, never take one side across a file. Compare both changes with the 
 After the merges, tear down the finished writers (`teardown --run <run-dir> <names>`) to free their slots. Then run one more worker as reviewer, read-only. Write `briefs/review.md` with the base commit, the plan path and the reviewer section of the brief template, then:
 
 ```shell
-python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --readonly review --model <review_model>
+python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_workers.py" spawn --run <run-dir> --from-pane <pane-id> --plan <plan-file> --readonly review --model <review_model>
 ```
 
 Watch it the same way. For Claude its tool limits remove `Edit` and `NotebookEdit` only, so `Write` and the shell can both write. For omp they remove `edit`, `ast_edit` and `write`, so the shell can still write. When `watch` exits 0, run `teardown --run <run-dir> review` before any fix or commit. It runs the read-only gate from step 5: if it reports `read-only gate failed`, stop and report. Verify each finding before you fix it.
